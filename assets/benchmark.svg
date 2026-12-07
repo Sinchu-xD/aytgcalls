@@ -22,10 +22,14 @@
   <rect x="2" y="2" width="916" height="326" rx="18" fill="url(#bgCard)" stroke="url(#borderGlow)" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="28" y="38" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#f8fafc">
-    ⚡ Latency Benchmark — Lower is Faster
-  </text>
-  <text x="28" y="58" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">
+  <g transform="translate(28, 22)">
+    <rect x="0" y="0" width="26" height="26" rx="7" fill="#22d3ee" fill-opacity="0.16" stroke="#22d3ee" stroke-opacity="0.5"/>
+    <polygon points="15,5 8,14 13,14 11,21 19,12 14,12" fill="#22d3ee"/>
+    <text x="36" y="18" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#f8fafc">
+      Latency Benchmark — Lower is Faster
+    </text>
+  </g>
+  <text x="28" y="60" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">
     Python 3.12.3 · Ubuntu Linux · Local Media &amp; WebRTC Pipeline (seconds)
   </text>
 

@@ -21,11 +21,11 @@
 <img src="https://img.shields.io/badge/uvloop-Accelerated-db2777?style=flat-square&logo=python&logoColor=white" alt="uvloop"/>
 
 <p>
-  <a href="#-quick-start">Quick Start</a> •
-  <a href="#-benchmarks">Benchmarks</a> •
-  <a href="#-aytgcalls-vs-py-tgcalls">Comparison</a> •
-  <a href="#-architecture">Architecture</a> •
-  <a href="#-api--config">API &amp; Config</a>
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#benchmarks">Benchmarks</a> •
+  <a href="#aytgcalls-vs-py-tgcalls">Comparison</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#api--config">API &amp; Config</a>
 </p>
 
 </div>
@@ -38,7 +38,7 @@
 
 ---
 
-## ⚡ Quick Start
+## Quick Start
 
 ```bash
 pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
@@ -62,7 +62,7 @@ await client.play(-1001234567890, "movie.mp4", video=True, video_quality=VideoQu
 
 # Channel Live Stream (join AS the channel + auto-start + Layer 234 live chat)
 await client.play("@mychannel", "live.mp3", join_as="channel", auto_start=True)
-await client.send_call_message("@mychannel", "🔴 Live now!")
+await client.send_call_message("@mychannel", "Live now!")
 
 # Live NumPy DSP & controls
 await client.set_filter(-1001234567890, AudioFilter.BASS_BOOST)
@@ -79,7 +79,7 @@ await client.end(-1001234567890)
 
 ---
 
-## 📊 Benchmarks
+## Benchmarks
 
 <div align="center">
   <img src="assets/benchmark.svg" alt="AyCalls vs PyTgCalls Benchmarks" width="100%"/>
@@ -99,7 +99,7 @@ await client.end(-1001234567890)
 | **30s Full Pipeline (1,500f)** | `0.1871 s` (`0.2384 s` `vol=80%`) | **`0.0944 s`** (`ntgcalls` C++) | `ntgcalls` ~2× sustained |
 
 <details>
-<summary><strong>🧪 Reproduce Benchmarks Locally</strong></summary>
+<summary><strong>Reproduce Benchmarks Locally</strong></summary>
 
 ```bash
 python examples/scripts/benchmark_vs_pytgcalls.py \
@@ -111,23 +111,15 @@ python examples/scripts/benchmark_vs_pytgcalls.py \
 
 ---
 
-## 🆚 `aytgcalls` vs `py-tgcalls`
+## `aytgcalls` vs `py-tgcalls`
 
-| Capability | `aytgcalls 0.7.0` | `py-tgcalls 3.0.1` |
-| :--- | :---: | :---: |
-| **Zero C++ ABI / Segfaults** | ✅ Pure Python + PyAV | ❌ `136 MB` `ntgcalls.so` |
-| **In-Process Audio & Video Decode** | ✅ Zero subprocesses | ❌ Spawns `ffprobe` + `ffmpeg` |
-| **Built-in Queue, Skip, Loop & Shuffle** | ✅ Gapless `TrackQueue` | ❌ DIY |
-| **YouTube (`yt:`) & JioSaavn (`saavn:`)** | ✅ `aytube` + `SaavnAPI` + Cache | ⚠️ `yt-dlp` subprocess |
-| **Live NumPy DSP (`8D`, `Bass`, `Karaoke`)** | ✅ `< 0.05 ms/frame` | ❌ FFmpeg restart |
-| **Cover Art Video + Synced `seek()`** | ✅ Built-in | ⚠️ Manual `-loop 1` |
-| **Channels (`join_as="channel"`, `auto_start`)** | ✅ Layer 234 Native | ✅ Supported |
-| **Layer 234 Live Chat & Recording** | ✅ Built-in methods | ❌ Raw MTProto |
-| **Incoming Audio / P2P / RTMP** | ❌ Publish-only | ✅ Supported |
+<div align="center">
+  <img src="assets/comparison.svg" alt="aytgcalls vs py-tgcalls Feature Comparison" width="100%"/>
+</div>
 
 ---
 
-## 🏗️ Architecture
+## Architecture
 
 <div align="center">
   <img src="assets/architecture.svg" alt="AyCalls Streaming Pipeline Architecture" width="100%"/>
@@ -135,10 +127,10 @@ python examples/scripts/benchmark_vs_pytgcalls.py \
 
 ---
 
-## 📚 API & Config
+## API & Config
 
 <details>
-<summary><strong>🎬 Video Presets, Cover Art &amp; Live NumPy DSP</strong></summary>
+<summary><strong>Video Presets, Cover Art &amp; Live NumPy DSP</strong></summary>
 
 ```python
 from aytgcalls import AudioFilter, AudioQuality, VideoQuality
@@ -157,11 +149,11 @@ await client.volume(chat_id, 150)  # 0..200% vectorized numpy gain
 </details>
 
 <details>
-<summary><strong>📡 Channels, Layer 234 API &amp; Bot+Assistant Pattern</strong></summary>
+<summary><strong>Channels, Layer 234 API &amp; Bot+Assistant Pattern</strong></summary>
 
 ```python
 await client.play("@channel", "ep1.mp3", join_as="channel", auto_start=True)
-await client.send_call_message("@channel", "Welcome! 🎙️")
+await client.send_call_message("@channel", "Welcome!")
 link = await client.export_invite("@channel")
 await client.toggle_recording("@channel", start=True, video=True, title="Ep 1")
 await client.toggle_settings("@channel", join_muted=False, messages_enabled=True)
@@ -175,7 +167,7 @@ await client.discard_call("@channel")
 </details>
 
 <details>
-<summary><strong>⚙️ Configuration, Usage Styles &amp; System Dependencies</strong></summary>
+<summary><strong>Configuration, Usage Styles &amp; System Dependencies</strong></summary>
 
 ```python
 from aytgcalls import AyConfig, AyFac, AyCall

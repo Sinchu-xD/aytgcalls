@@ -12,9 +12,13 @@
   </defs>
 
   <rect x="2" y="2" width="916" height="196" rx="18" fill="url(#archBg)" stroke="#1e293b" stroke-width="1.5"/>
-  <text x="24" y="32" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">
-    ⚙️ Streaming Pipeline Architecture
-  </text>
+  <g transform="translate(24, 16)">
+    <rect x="0" y="0" width="22" height="22" rx="6" fill="#38bdf8" fill-opacity="0.16" stroke="#38bdf8" stroke-opacity="0.45"/>
+    <circle cx="11" cy="11" r="4" fill="none" stroke="#38bdf8" stroke-width="1.8"/>
+    <text x="30" y="16" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">
+      Streaming Pipeline Architecture
+    </text>
+  </g>
   <text x="720" y="32" font-family="ui-monospace, monospace" font-size="11.5" fill="#22d3ee">48kHz Opus · 20ms · H.264</text>
 
   <!-- Top Signaling Track -->

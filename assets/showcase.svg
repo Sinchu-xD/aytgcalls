@@ -8,7 +8,9 @@
 
   <!-- Left Panel: Video & Cover Art -->
   <rect x="2" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#818cf8" stroke-opacity="0.45" stroke-width="1.5"/>
-  <text x="22" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">🎬 Video Quality Presets</text>
+  <rect x="22" y="17" width="24" height="24" rx="6" fill="#818cf8" fill-opacity="0.18" stroke="#818cf8" stroke-opacity="0.5"/>
+  <polygon points="31,24 40,29 31,34" fill="#818cf8"/>
+  <text x="54" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Video Quality Presets</text>
   <text x="22" y="54" font-family="system-ui, sans-serif" font-size="11.5" fill="#94a3b8">MP4 · URLs · YouTube · Cover Art Images</text>
   <g transform="translate(22, 72)">
     <rect x="0" y="0" width="76" height="28" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-opacity="0.6"/>
@@ -26,7 +28,11 @@
 
   <!-- Middle Panel: Live NumPy DSP -->
   <rect x="312" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#f472b6" stroke-opacity="0.45" stroke-width="1.5"/>
-  <text x="332" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">🎛️ Live NumPy Audio DSP</text>
+  <rect x="332" y="17" width="24" height="24" rx="6" fill="#f472b6" fill-opacity="0.18" stroke="#f472b6" stroke-opacity="0.5"/>
+  <rect x="337" y="26" width="3" height="8" rx="1.5" fill="#f472b6"/>
+  <rect x="342.5" y="22" width="3" height="14" rx="1.5" fill="#f472b6"/>
+  <rect x="348" y="25" width="3" height="10" rx="1.5" fill="#f472b6"/>
+  <text x="364" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Live NumPy Audio DSP</text>
   <text x="332" y="54" font-family="system-ui, sans-serif" font-size="11.5" fill="#94a3b8">Switch mid-song without FFmpeg restart</text>
   <g transform="translate(332, 72)">
     <rect x="0" y="0" width="96" height="28" rx="8" fill="#db2777"/>
@@ -46,7 +52,10 @@
 
   <!-- Right Panel: Channels & Layer 234 -->
   <rect x="622" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.5"/>
-  <text x="642" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">📡 Channels &amp; Layer 234</text>
+  <rect x="642" y="17" width="24" height="24" rx="6" fill="#22d3ee" fill-opacity="0.18" stroke="#22d3ee" stroke-opacity="0.5"/>
+  <circle cx="654" cy="29" r="5" fill="none" stroke="#22d3ee" stroke-width="1.6"/>
+  <circle cx="654" cy="29" r="2" fill="#22d3ee"/>
+  <text x="674" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Channels &amp; Layer 234</text>
   <text x="642" y="54" font-family="system-ui, sans-serif" font-size="11.5" fill="#94a3b8">Full Group, Supergroup &amp; Channel calls</text>
   <g transform="translate(642, 72)">
     <rect x="0" y="0" width="128" height="28" rx="8" fill="#0891b2"/>
