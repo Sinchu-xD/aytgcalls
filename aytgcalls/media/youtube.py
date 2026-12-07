@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from ..exceptions import MediaSourceError
 from ..types import AudioSource, SourceKind
 from .cache import get_resolution_cache
+from .yt_fast import fast_youtube_extract, fast_youtube_search
 
 logger = logging.getLogger("media.youtube")
 
@@ -108,6 +109,14 @@ async def _ytdlp_cli_extract(
         return None, None
     fmt = "bestaudio/best" if audio_only else "best[ext=mp4]/best"
     base_cmd = [binary, "-4", "-f", fmt, "--no-playlist", "--print", "title", "--get-url"]
+    if any(
+        tok in target.lower()
+        for tok in ("youtube.com", "youtu.be", "youtube-nocookie.com", "ytsearch")
+    ):
+        base_cmd += [
+            "--extractor-args",
+            "youtube:player_client=tv_samsung;player_skip=webpage,configs",
+        ]
     base_cmd += _js_runtime_args()
     if cookies:
         base_cmd += ["--cookies", cookies]
@@ -163,20 +172,42 @@ def is_youtube_query(source: str) -> bool:
 
 
 async def resolve_aytube(
-    url: str, *, audio_only: bool = True, cache_ttl: float | None = None
+    url: str,
+    *,
+    audio_only: bool = True,
+    cache_ttl: float | None = None,
+    include_title: bool = True,
 ) -> AudioSource | None:
-    """Extract a direct stream using the aytube package (with TTL cache)."""
+    """Extract a direct stream using the fast Innertube/Node solver or ``aytube`` (with TTL cache)."""
     cache_key = f"aytube:{int(audio_only)}:{url}"
     cache = get_resolution_cache()
     if (cached := cache.get(cache_key)) is not None:
         return cached
+
+    cookies = _cookie_path()
+    fast_res = await fast_youtube_extract(
+        url, audio_only=audio_only, cookies_file=cookies, include_title=include_title
+    )
+    if fast_res is not None:
+        fast_url, fast_title = fast_res
+        parsed_fast = urlparse(fast_url)
+        if not parsed_fast.path.endswith((".m3u8", ".mpd")):
+            logger.info("Resolved via fast Innertube/Node: %r -> %s", url, fast_title)
+            source = AudioSource(
+                uri=fast_url,
+                kind=SourceKind.URL,
+                title=fast_title,
+                start_at=0.0,
+                byte_offset=0,
+            )
+            cache.put(cache_key, source, ttl=cache_ttl)
+            return source
 
     if not AYTUBE_AVAILABLE():
         return None
 
     import aytube
 
-    cookies = _cookie_path()
     loop = asyncio.get_running_loop()
     try:
         result = await loop.run_in_executor(
@@ -206,10 +237,29 @@ async def resolve_aytube(
         return None
 
 
+async def _finish_search_hit(
+    url: str,
+    title: str | None,
+    *,
+    audio_only: bool,
+    cache_ttl: float | None,
+) -> AudioSource | None:
+    source = await resolve_aytube(
+        url, audio_only=audio_only, cache_ttl=cache_ttl, include_title=(not title)
+    )
+    if source is None:
+        source = await resolve_url(url, audio_only=audio_only, cache_ttl=cache_ttl)
+    if source is not None and title and not source.title:
+        from dataclasses import replace
+
+        source = replace(source, title=title)
+    return source
+
+
 async def search_aytube(
     query: str, *, audio_only: bool = True, cache_ttl: float | None = None
 ) -> AudioSource | None:
-    """Search YouTube via aytube and resolve the top result (with TTL cache)."""
+    """Search YouTube via fast Innertube (or ``aytube`` fallback) and resolve the top result."""
     clean_query = query
     for prefix in ("yt:", "youtube:", "YT:", "YOUTUBE:"):
         if clean_query.startswith(prefix):
@@ -221,6 +271,14 @@ async def search_aytube(
     if (cached := cache.get(cache_key)) is not None:
         return cached
 
+    fast_hit = await fast_youtube_search(clean_query)
+    if fast_hit is not None:
+        _, url, title = fast_hit
+        source = await _finish_search_hit(url, title, audio_only=audio_only, cache_ttl=cache_ttl)
+        if source is not None:
+            cache.put(cache_key, source, ttl=cache_ttl)
+            return source
+
     if AYTUBE_AVAILABLE():
         import aytube
 
@@ -231,13 +289,7 @@ async def search_aytube(
                 top = results[0]
                 url = top.get("url") or f"https://www.youtube.com/watch?v={top.get('video_id')}"
                 title = top.get("title")
-                source = await resolve_aytube(url, audio_only=audio_only, cache_ttl=cache_ttl)
-                if source is None:
-                    source = await resolve_url(url, audio_only=audio_only, cache_ttl=cache_ttl)
-                if source and title:
-                    from dataclasses import replace
-
-                    source = replace(source, title=title)
+                source = await _finish_search_hit(url, title, audio_only=audio_only, cache_ttl=cache_ttl)
                 if source is not None:
                     cache.put(cache_key, source, ttl=cache_ttl)
                     return source
@@ -269,7 +321,7 @@ async def resolve_url(
         return cached
 
     is_yt = any(d in url.lower() for d in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
-    if is_yt and AYTUBE_AVAILABLE():
+    if is_yt:
         source = await resolve_aytube(url, audio_only=audio_only, cache_ttl=cache_ttl)
         if source is not None:
             cache.put(cache_key, source, ttl=cache_ttl)

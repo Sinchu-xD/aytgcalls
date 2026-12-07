@@ -20,6 +20,7 @@ from ..exceptions import NotJoined
 from ..logger import get_logger
 from ..media.cache import get_resolution_cache
 from ..media.filters import AudioFilter
+from ..media.yt_fast import close_fast_yt_resources
 from ..telegram.discovery import clear_verified_chats
 from ..telegram.discovery import resolve_linked_chat as _resolve_linked_chat
 from ..transport.webrtc import get_cached_certificate
@@ -322,6 +323,7 @@ class GroupCallFactory:
         self._calls.clear()
         if calls:
             await asyncio.gather(*(call.leave() for call in calls), return_exceptions=True)
+        await close_fast_yt_resources()
         logger.info("Left %d call(s)", len(calls))
 
     async def play_video(

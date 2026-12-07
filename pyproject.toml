@@ -85,12 +85,13 @@ fast = [
     "tgcrypto>=1.2.5",
     "uvloop>=0.19.0; sys_platform != 'win32'",
 ]
-aytube = ["aytube>=2.1.2"]
+aytube = ["aytube>=2.1.2", "yt-dlp-ejs>=0.8.0"]
 saavn = ["SaavnAPI>=1.0.0"]
 all = [
     "tgcrypto>=1.2.5",
     "uvloop>=0.19.0; sys_platform != 'win32'",
     "aytube>=2.1.2",
+    "yt-dlp-ejs>=0.8.0",
     "SaavnAPI>=1.0.0",
     "YouTubeMusic>=1.0.0",
 ]

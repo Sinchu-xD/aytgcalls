@@ -121,11 +121,16 @@ class HttpStreamReader:
                 async with session.get(
                     self.url, headers=headers, allow_redirects=True
                 ) as response:
-                    if response.status == 403 and "googlevideo.com" in self.url and attempt == 0:
+                    if response.status == 403 and "googlevideo.com" in self.url and attempt < 2:
                         attempt += 1
                         self.retries_used = attempt
-                        logger.debug("googlevideo returned 403; waiting 4.2s for URL activation")
-                        await asyncio.sleep(4.2)
+                        delay = 2.8 if attempt == 1 else 2.6
+                        logger.debug(
+                            "googlevideo returned 403; waiting %.1fs for URL activation (retry %d)",
+                            delay,
+                            attempt,
+                        )
+                        await asyncio.sleep(delay)
                         continue
                     if response.status >= 400:
                         raise MediaSourceError(
