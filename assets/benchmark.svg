@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 330" width="920" height="330" role="img" aria-label="AyCalls vs PyTgCalls Benchmark Chart">
+  <defs>
+    <linearGradient id="bgCard" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="ayBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="pyBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="borderGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.55"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#f472b6" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="916" height="326" rx="18" fill="url(#bgCard)" stroke="url(#borderGlow)" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <text x="28" y="38" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="18" font-weight="800" fill="#f8fafc">
+    ⚡ Latency Benchmark — Lower is Faster
+  </text>
+  <text x="28" y="58" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">
+    Python 3.12.3 · Ubuntu Linux · Local Media &amp; WebRTC Pipeline (seconds)
+  </text>
+
+  <!-- Legend -->
+  <rect x="650" y="24" width="12" height="12" rx="3" fill="url(#ayBar)"/>
+  <text x="668" y="34" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#22d3ee">aytgcalls 0.7.0</text>
+  <rect x="780" y="24" width="12" height="12" rx="3" fill="url(#pyBar)"/>
+  <text x="798" y="34" font-family="system-ui, sans-serif" font-size="12" font-weight="600" fill="#94a3b8">py-tgcalls 3.0.1</text>
+
+  <line x1="28" y1="74" x2="892" y2="74" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Row 1: Cold play() MP3 -->
+  <text x="28" y="106" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Cold play() MP3</text>
+  <text x="28" y="122" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">first 200ms audio ready</text>
+  <rect x="220" y="94" width="8" height="14" rx="4" fill="url(#ayBar)"/>
+  <text x="236" y="105" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#22d3ee">0.0014 s  (117.9× faster)</text>
+  <rect x="220" y="114" width="440" height="12" rx="4" fill="url(#pyBar)"/>
+  <text x="668" y="124" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11.5" fill="#94a3b8">0.1651 s</text>
+
+  <!-- Row 2: 720p MP4 Video+Audio -->
+  <text x="28" y="162" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">720p MP4 Video+Audio</text>
+  <text x="28" y="178" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">audio + video frame ready</text>
+  <rect x="220" y="150" width="12" height="14" rx="4" fill="url(#ayBar)"/>
+  <text x="240" y="161" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#22d3ee">0.0037 s  (64.5× faster)</text>
+  <rect x="220" y="170" width="600" height="12" rx="4" fill="url(#pyBar)"/>
+  <text x="828" y="180" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11.5" fill="#94a3b8">0.2387 s</text>
+
+  <!-- Row 3: Seek 15s -->
+  <text x="28" y="218" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Seek / Skip / Switch</text>
+  <text x="28" y="234" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">15s jump on MP3</text>
+  <rect x="220" y="206" width="8" height="14" rx="4" fill="url(#ayBar)"/>
+  <text x="236" y="217" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#22d3ee">0.0012 s  (96.9× faster)</text>
+  <rect x="220" y="226" width="320" height="12" rx="4" fill="url(#pyBar)"/>
+  <text x="548" y="236" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11.5" fill="#94a3b8">0.1163 s</text>
+
+  <!-- Row 4: HTTP URL Stream -->
+  <text x="28" y="274" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">HTTP URL Stream</text>
+  <text x="28" y="290" font-family="system-ui, sans-serif" font-size="11" fill="#64748b">remote stream first audio</text>
+  <rect x="220" y="262" width="165" height="14" rx="4" fill="url(#ayBar)"/>
+  <text x="393" y="273" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" font-weight="700" fill="#22d3ee">0.0612 s  (2.0× faster)</text>
+  <rect x="220" y="282" width="335" height="12" rx="4" fill="url(#pyBar)"/>
+  <text x="563" y="292" font-family="ui-monospace, SFMono-Regular, monospace" font-size="11.5" fill="#94a3b8">0.1238 s</text>
+</svg>
