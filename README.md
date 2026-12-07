@@ -19,14 +19,15 @@
 <img src="https://img.shields.io/badge/aiortc-ORTC%20WebRTC-7c3aed?style=flat-square&logo=webrtc&logoColor=white" alt="aiortc"/>
 <img src="https://img.shields.io/badge/NumPy-Live%20DSP-0284c7?style=flat-square&logo=numpy&logoColor=white" alt="NumPy"/>
 <img src="https://img.shields.io/badge/uvloop-Accelerated-db2777?style=flat-square&logo=python&logoColor=white" alt="uvloop"/>
+<img src="https://img.shields.io/badge/Opus%20%2B%20H.264-48kHz%20%7C%201080p-ea580c?style=flat-square&logo=youtube&logoColor=white" alt="Opus + H.264"/>
 
-<p>
-  <a href="#quick-start">Quick Start</a> •
-  <a href="#benchmarks">Benchmarks</a> •
-  <a href="#aytgcalls-vs-py-tgcalls">Comparison</a> •
-  <a href="#architecture">Architecture</a> •
-  <a href="#api--config">API &amp; Config</a>
-</p>
+<br/><br/>
+
+<a href="#quick-start"><img src="https://img.shields.io/badge/Quick%20Start-1%20Line%20Setup-22d3ee?style=for-the-badge&logo=python&logoColor=white" alt="Quick Start"/></a>
+<a href="#benchmarks"><img src="https://img.shields.io/badge/Benchmarks-117x%20Faster-38bdf8?style=for-the-badge&logo=speedtest&logoColor=white" alt="Benchmarks"/></a>
+<a href="#comparison"><img src="https://img.shields.io/badge/Comparison-aytgcalls%20vs%20py--tgcalls-818cf8?style=for-the-badge&logo=stackshare&logoColor=white" alt="Comparison"/></a>
+<a href="#architecture"><img src="https://img.shields.io/badge/Architecture-Zero%20Subprocess%20Engine-f472b6?style=for-the-badge&logo=webrtc&logoColor=white" alt="Architecture"/></a>
+<a href="#api-and-config"><img src="https://img.shields.io/badge/API%20%26%20Config-Docs%20%26%20Presets-10b981?style=for-the-badge&logo=readthedocs&logoColor=white" alt="API & Config"/></a>
 
 </div>
 
@@ -38,7 +39,10 @@
 
 ---
 
-## Quick Start
+<a id="quick-start"></a>
+<div align="center">
+  <img src="https://img.shields.io/badge/Quick%20Start-Install%20%26%20Stream-22d3ee?style=for-the-badge&logo=python&logoColor=white" alt="Quick Start"/>
+</div>
 
 ```bash
 pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
@@ -79,24 +83,10 @@ await client.end(-1001234567890)
 
 ---
 
-## Benchmarks
-
+<a id="benchmarks"></a>
 <div align="center">
-  <img src="assets/benchmark.svg" alt="AyCalls vs PyTgCalls Benchmarks" width="100%"/>
+  <img src="assets/benchmark.svg" alt="AyCalls vs PyTgCalls Full Benchmark Dashboard" width="100%"/>
 </div>
-
-<br/>
-
-| Scenario | `aytgcalls 0.7.0` | `py-tgcalls 3.0.1` | Speedup |
-| :--- | :--- | :--- | :--- |
-| **Cold Import + RAM** | **`0.3623 s`** / `89.70 MB` | `0.3746 s` / **`82.61 MB`** | **Faster import** |
-| **Media Probe (MP3)** | **`0.0011 s`** | `0.1365 s` (`0.0877 s` `IGNORE`) | **124× faster** |
-| **Cold `play()` MP3 → 200ms** | **`0.0014 s`** | `0.1651 s` (`0.1146 s` `IGNORE`) | **117.9× faster** |
-| **720p MP4 Video+Audio** | **`0.0037 s`** | `0.2387 s` | **64.5× faster** |
-| **HTTP URL Stream** | **`0.0612 s`** | `0.1238 s` (`IGNORE`) | **2.0× faster** |
-| **Switch / Skip / Seek(`15s`)** | **`0.0018 s` / `0.0011 s` / `0.0012 s`** | `0.1155 s` / — / `0.1163 s` | **64×–96.9× faster** |
-| **10 Concurrent `play()` Calls** | **`0.3760 s` wall** (`122.97 MB`) | `0.6002 s` wall (**`101.27 MB`**) | **1.60× faster startup** |
-| **30s Full Pipeline (1,500f)** | `0.1871 s` (`0.2384 s` `vol=80%`) | **`0.0944 s`** (`ntgcalls` C++) | `ntgcalls` ~2× sustained |
 
 <details>
 <summary><strong>Reproduce Benchmarks Locally</strong></summary>
@@ -111,23 +101,24 @@ python examples/scripts/benchmark_vs_pytgcalls.py \
 
 ---
 
-## `aytgcalls` vs `py-tgcalls`
-
+<a id="comparison"></a>
 <div align="center">
   <img src="assets/comparison.svg" alt="aytgcalls vs py-tgcalls Feature Comparison" width="100%"/>
 </div>
 
 ---
 
-## Architecture
-
+<a id="architecture"></a>
 <div align="center">
   <img src="assets/architecture.svg" alt="AyCalls Streaming Pipeline Architecture" width="100%"/>
 </div>
 
 ---
 
-## API & Config
+<a id="api-and-config"></a>
+<div align="center">
+  <img src="https://img.shields.io/badge/API%20%26%20Config-Reference%20Drawers-10b981?style=for-the-badge&logo=readthedocs&logoColor=white" alt="API & Config"/>
+</div>
 
 <details>
 <summary><strong>Video Presets, Cover Art &amp; Live NumPy DSP</strong></summary>
@@ -194,6 +185,9 @@ config = AyConfig(
 ---
 
 <div align="center">
-  <img src="assets/logo.svg" alt="AyCalls" width="44"/><br/>
-  <sub><a href="PROTOCOL.md">Protocol Spec</a> · <a href="examples/">Examples</a> · <a href="LICENSE">MIT License</a> · Built by <a href="https://github.com/Sinchu-xD">Sinchu-xD</a></sub>
+  <img src="assets/logo.svg" alt="AyCalls" width="46"/><br/><br/>
+  <a href="PROTOCOL.md"><img src="https://img.shields.io/badge/Protocol-Spec-1e293b?style=flat-square&logo=readthedocs&logoColor=white" alt="Protocol Spec"/></a>
+  <a href="examples/"><img src="https://img.shields.io/badge/Examples-Scripts-1e293b?style=flat-square&logo=python&logoColor=white" alt="Examples"/></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-1e293b?style=flat-square&logo=open-source-initiative&logoColor=white" alt="MIT License"/></a>
+  <a href="https://github.com/Sinchu-xD"><img src="https://img.shields.io/badge/Author-Sinchu--xD-0ea5e9?style=flat-square&logo=github&logoColor=white" alt="Sinchu-xD"/></a>
 </div>
