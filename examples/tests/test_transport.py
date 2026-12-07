@@ -160,7 +160,8 @@ async def test_h264_stream_track_black_frame() -> None:
 
 
 async def test_h264_stream_track_decodes_nal_units() -> None:
-    import subprocess
+    import asyncio
+
     from aytgcalls.transport.video import H264StreamTrack
 
     cmd = [
@@ -168,8 +169,10 @@ async def test_h264_stream_track_decodes_nal_units() -> None:
         "-i", "testsrc=duration=1:size=320x240:rate=30",
         "-c:v", "libx264", "-f", "h264", "-",
     ]
-    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    raw_h264, _ = proc.communicate()
+    proc = await asyncio.create_subprocess_exec(
+        *cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL
+    )
+    raw_h264, _ = await proc.communicate()
     assert raw_h264
 
     feed = [raw_h264]

@@ -32,7 +32,13 @@ from dataclasses import replace as dataclass_replace
 from typing import Any
 
 from ..config import CallConfig
-from ..exceptions import AytgcallsError, FFmpegError, MediaSourceError, NotPlaying
+from ..exceptions import (
+    AytgcallsError,
+    FFmpegError,
+    InvalidAudioSource,
+    MediaSourceError,
+    NotPlaying,
+)
 from ..logger import get_logger
 from ..media.av_decoder import PyAVDecoder
 from ..media.av_video import PyAVVideoDecoder
@@ -130,10 +136,10 @@ class Player:
         self._video_source: AudioSource | None = None
         self._video_quality: VideoQuality = VideoQuality.HD_720p
         self._filter = AudioFilterProcessor()
+        self._raw_pcm_queue: asyncio.Queue[bytes | None] | None = None
+        self._raw_pcm_buf = bytearray()
 
         self.track.set_provider(self._provide_frame)
-
-    # -- introspection -------------------------------------------------------------------
 
     @property
     def playback_state(self) -> PlaybackState:
@@ -192,8 +198,6 @@ class Player:
             is_live=info.is_live,
         )
 
-    # -- frame provider (called by the track every 20 ms) ---------------------------------
-
     async def _provide_frame(self) -> bytes | None:
         if self._closed or self.state.state is not PlaybackState.PLAYING:
             return None
@@ -229,8 +233,6 @@ class Player:
         if asyncio.iscoroutine(result):
             task = asyncio.ensure_future(result)
             task.add_done_callback(_log_task_exception)
-
-    # -- commands ---------------------------------------------------------------------------
 
     async def _resolve_source(self, source: Any) -> AudioSource:
         """Resolve any raw query/URL/path into a playable :class:`AudioSource`."""
@@ -402,13 +404,41 @@ class Player:
         """Active real-time NumPy DSP filter preset."""
         return self._filter.active
 
+    async def send_frame(self, pcm: bytes) -> None:
+        """Push raw PCM bytes (48 kHz stereo s16le) into a live ``RAW_PCM`` stream."""
+        if self._closed:
+            raise AytgcallsError("Player is closed")
+        if self._raw_pcm_queue is None:
+            self._raw_pcm_queue = asyncio.Queue(
+                maxsize=max(16, (self.config.buffer_ms // FRAME_MS) * 2)
+            )
+        if not self.state.is_active:
+            await self.play(
+                AudioSource(uri="raw://live", kind=SourceKind.RAW_PCM, title="Live PCM")
+            )
+        self._raw_pcm_buf.extend(pcm)
+        while len(self._raw_pcm_buf) >= BYTES_PER_FRAME:
+            frame = bytes(self._raw_pcm_buf[:BYTES_PER_FRAME])
+            del self._raw_pcm_buf[:BYTES_PER_FRAME]
+            await self._raw_pcm_queue.put(frame)
+
+    async def finish_raw_pcm(self) -> None:
+        """Flush any trailing raw PCM bytes and signal EOF for the live PCM stream."""
+        if self._raw_pcm_queue is None:
+            return
+        if self._raw_pcm_buf:
+            padded = bytes(self._raw_pcm_buf) + b"\x00" * (
+                BYTES_PER_FRAME - len(self._raw_pcm_buf)
+            )
+            self._raw_pcm_buf.clear()
+            await self._raw_pcm_queue.put(padded[:BYTES_PER_FRAME])
+        await self._raw_pcm_queue.put(None)
+
     async def set_filter(self, audio_filter: AudioFilter | str | None) -> AudioFilter:
         """Set a real-time DSP preset (``bass_boost``, ``8d``, ``karaoke``, ``none``, ...)."""
         active = self._filter.set_filter(audio_filter)
         logger.info("Audio filter set to %s", active.value)
         return active
-
-    # -- seeking -----------------------------------------------------------------------------
 
     async def seek(self, position: float) -> float:
         """Jump to ``position`` seconds in the current track.
@@ -475,8 +505,6 @@ class Player:
         """Restart the current track from the beginning."""
         return await self.seek(0.0)
 
-    # -- lifecycle ----------------------------------------------------------------------------
-
     async def close(self) -> None:
         """Release every resource. Idempotent."""
         if self._closed:
@@ -496,8 +524,6 @@ class Player:
                 with contextlib.suppress(Exception):
                     await session.close()
         logger.debug("Player closed")
-
-    # -- video ---------------------------------------------------------------------------
 
     @property
     def video_track(self) -> H264StreamTrack | None:
@@ -638,8 +664,6 @@ class Player:
             return await self._video_process.read_frame()
         return None
 
-    # -- reader task ---------------------------------------------------------------------------
-
     async def _restart_from(self, source: AudioSource, *, keep_paused: bool = False) -> None:
         """(Re)start decoding at ``source``. Caller holds the lock."""
         self._decoding.clear()
@@ -661,6 +685,11 @@ class Player:
         self._decoding.clear()
         self._skip_event.clear()
         self._frames_played = 0
+        self._raw_pcm_buf.clear()
+        if self._raw_pcm_queue is not None:
+            while not self._raw_pcm_queue.empty():
+                with contextlib.suppress(asyncio.QueueEmpty):
+                    self._raw_pcm_queue.get_nowait()
 
     async def _stop_reader(self) -> None:
         task, self._reader_task = self._reader_task, None
@@ -709,20 +738,21 @@ class Player:
                 source = self.queue.current
                 if source is None:
                     break
-                # Resolve any raw queued yt:/saavn:/URL entries (hits cache if prefetched).
-                if (
-                    is_saavn_source(source.uri)
-                    or is_youtube_query(source.uri)
-                    or (source.kind is SourceKind.URL and is_ytdlp_url(source.uri))
-                ):
-                    source = await self._resolve_source(source)
-                self._decoding.append(source)
-                self._probe_in_background(source)
                 try:
+                    # Resolve any raw queued yt:/saavn:/plain/URL entries (hits cache if prefetched).
+                    if (
+                        is_saavn_source(source.uri)
+                        or is_youtube_query(source.uri)
+                        or (source.kind is SourceKind.FILE and _is_plain_song_query(source.uri))
+                        or (source.kind is SourceKind.URL and is_ytdlp_url(source.uri))
+                    ):
+                        source = await self._resolve_source(source)
+                    self._decoding.append(source)
+                    self._probe_in_background(source)
                     await self._decode_source(source)
                 except asyncio.CancelledError:
                     raise
-                except (FFmpegError, MediaSourceError) as exc:
+                except (FFmpegError, InvalidAudioSource, MediaSourceError) as exc:
                     logger.error("Playback of %s failed: %s", source.display_name, exc)
                     with contextlib.suppress(ValueError):
                         self._decoding.remove(source)
@@ -778,6 +808,28 @@ class Player:
 
     async def _decode_source(self, source: AudioSource, binary: str | None = None) -> None:
         t_start = time.perf_counter()
+        if source.kind is SourceKind.RAW_PCM:
+            if self._raw_pcm_queue is None:
+                self._raw_pcm_queue = asyncio.Queue(
+                    maxsize=max(16, (self.config.buffer_ms // FRAME_MS) * 2)
+                )
+            first_written = False
+            while not self._closed:
+                await self._resume_event.wait()
+                chunk = await self._raw_pcm_queue.get()
+                if chunk is None:
+                    break
+                if len(chunk) < BYTES_PER_FRAME:
+                    chunk = chunk + b"\x00" * (BYTES_PER_FRAME - len(chunk))
+                await self._buffer.write(chunk)
+                if not first_written:
+                    first_written = True
+                    self.track.stats.first_audio_ms = round(
+                        (time.perf_counter() - t_start) * 1000, 2
+                    )
+            self._end_markers.append((self._buffer.frames_written, source))
+            return
+
         process = await self._start_decoder(source)
         self._process = process
         first_written = False

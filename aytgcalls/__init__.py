@@ -20,6 +20,10 @@ decoding. No py-tgcalls, no tgcalls, no Telethon.
 
 from __future__ import annotations
 
+import asyncio
+import signal
+from typing import Any
+
 from .config import AyConfig, AyCreds, CallConfig, TelegramCredentials, install_fast_loop
 from .exceptions import (
     AlreadyJoined,
@@ -111,9 +115,42 @@ def __getattr__(name: str) -> object:
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
+async def idle() -> None:
+    """Block until ``SIGINT`` or ``SIGTERM`` is received."""
+    loop = asyncio.get_running_loop()
+    stop_event = asyncio.Event()
+
+    def _on_signal(_sig: int, _frame: Any = None) -> None:
+        loop.call_soon_threadsafe(stop_event.set)
+
+    installed: list[signal.Signals] = []
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+            installed.append(sig)
+        except (NotImplementedError, RuntimeError, ValueError):
+            try:
+                signal.signal(sig, _on_signal)
+            except (ValueError, OSError):
+                pass
+    try:
+        await stop_event.wait()
+    finally:
+        for sig in installed:
+            loop.remove_signal_handler(sig)
+
+
+def clear_cache() -> None:
+    """Clear stream URL resolution cache and verified chat membership cache."""
+    from .media.cache import get_resolution_cache
+    from .telegram.discovery import clear_verified_chats
+
+    get_resolution_cache().clear()
+    clear_verified_chats()
+
+
 __all__ = [
     "__version__",
-    # --- the branded API: this is what you import ---
     "AyCall",
     "AyFac",
     "AyPlayer",
@@ -131,7 +168,6 @@ __all__ = [
     "AyKind",
     "AyEndReason",
     "AyDisconnectReason",
-    # --- descriptive aliases, all still valid ---
     "GroupCall",
     "GroupCallFactory",
     "AyClient",
@@ -139,6 +175,8 @@ __all__ = [
     "TrackQueue",
     "ensure_assistant_in_chat",
     "resolve_linked_chat",
+    "idle",
+    "clear_cache",
     # config
     "CallConfig",
     "TelegramCredentials",

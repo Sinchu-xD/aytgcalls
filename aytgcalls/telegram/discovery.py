@@ -22,6 +22,7 @@ logger = get_logger("telegram.discovery")
 
 __all__ = [
     "DiscoveredCall",
+    "clear_verified_chats",
     "discover_group_call",
     "ensure_assistant_in_chat",
     "invalidate_verified_chat",
@@ -30,6 +31,13 @@ __all__ = [
 ]
 
 _VERIFIED_CHATS: set[tuple[int, int | str]] = set()
+_MAX_VERIFIED_CHATS = 2048
+
+
+def _mark_verified_chat(assistant: Client, chat_id: int | str) -> None:
+    if len(_VERIFIED_CHATS) >= _MAX_VERIFIED_CHATS:
+        _VERIFIED_CHATS.clear()
+    _VERIFIED_CHATS.add((id(assistant), chat_id))
 
 _MISSING_MEMBER_ERRORS = frozenset(
     {
@@ -50,6 +58,11 @@ def _error_tag(exc: BaseException) -> str:
 def invalidate_verified_chat(assistant: Client, chat_id: int | str) -> None:
     """Drop cached membership verification for ``(assistant, chat_id)``."""
     _VERIFIED_CHATS.discard((id(assistant), chat_id))
+
+
+def clear_verified_chats() -> None:
+    """Clear the entire cached chat-membership verification table."""
+    _VERIFIED_CHATS.clear()
 
 
 async def _get_assistant_id(assistant: Client) -> int | None:
@@ -98,20 +111,20 @@ async def _join_via_target(
     """Attempt ``assistant.join_chat(target)``, approving join requests via ``bot`` if needed."""
     try:
         await assistant.join_chat(target)
-        _VERIFIED_CHATS.add((id(assistant), chat_id))
+        _mark_verified_chat(assistant, chat_id)
         logger.info("Assistant auto-joined %s via %s", chat_id, target)
         return True
     except Exception as exc:
         tag = _error_tag(exc)
         msg = str(exc)
         if tag == "UserAlreadyParticipant" or "USER_ALREADY_PARTICIPANT" in msg:
-            _VERIFIED_CHATS.add((id(assistant), chat_id))
+            _mark_verified_chat(assistant, chat_id)
             return False
         if tag == "InviteRequestSent" or "INVITE_REQUEST_SENT" in msg:
             approve = getattr(bot, "approve_chat_join_request", None) if bot is not None else None
             if callable(approve) and assistant_id is not None:
                 await approve(chat_id, assistant_id)
-                _VERIFIED_CHATS.add((id(assistant), chat_id))
+                _mark_verified_chat(assistant, chat_id)
                 logger.info("Assistant join request auto-approved in %s", chat_id)
                 return True
             raise NotInGroup(
@@ -187,7 +200,7 @@ async def ensure_assistant_in_chat(
                 already_member = False
 
     if already_member:
-        _VERIFIED_CHATS.add(cache_key)
+        _mark_verified_chat(assistant, chat_id)
         return False
 
     if is_banned:

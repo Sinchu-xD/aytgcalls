@@ -70,8 +70,6 @@ class H264StreamTrack(MediaStreamTrack):
         self._codec_ctx: CodecContext | None = None
         self._frame_queue: collections.deque[VideoFrame] = collections.deque()
 
-    # -- wiring -------------------------------------------------------------------
-
     def set_provider(self, provider: VideoFrameProvider | None) -> None:
         """Swap the NAL-unit source (used when the player starts/stops)."""
         self._provider = provider
@@ -106,8 +104,6 @@ class H264StreamTrack(MediaStreamTrack):
     def stats(self) -> CallStats:
         return self._stats
 
-    # -- pacing -------------------------------------------------------------------
-
     async def _pace(self) -> None:
         now = time.monotonic()
         if self._deadline is None:
@@ -118,8 +114,6 @@ class H264StreamTrack(MediaStreamTrack):
             await asyncio.sleep(delay)
         elif delay < -1.0:
             self._deadline = time.monotonic()
-
-    # -- decoding -----------------------------------------------------------------
 
     def _ensure_codec(self) -> None:
         """Lazily create the H.264 decoder context."""
@@ -154,8 +148,6 @@ class H264StreamTrack(MediaStreamTrack):
                 self._pts += self._pts_step
                 decoded.append(frame)
         return decoded
-
-    # -- MediaStreamTrack ---------------------------------------------------------
 
     async def recv(self) -> VideoFrame:
         if self._closed or self.readyState != "live":

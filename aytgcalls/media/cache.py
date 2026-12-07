@@ -29,9 +29,6 @@ class ResolutionCache:
 
     def get(self, key: str) -> AudioSource | None:
         """Return a fresh copy of the cached :class:`AudioSource`, or ``None`` if expired/missing."""
-        if self._default_ttl <= 0:
-            self.misses += 1
-            return None
         entry = self._entries.get(key)
         if entry is None:
             self.misses += 1

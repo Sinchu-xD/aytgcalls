@@ -26,6 +26,8 @@ Quick start::
 from __future__ import annotations
 
 import contextlib
+import os
+import time as _time
 from typing import TYPE_CHECKING, Any
 
 from .call.factory import GroupCallFactory
@@ -69,8 +71,6 @@ class AyClient:
         self._config = config or CallConfig()
         self._factory: GroupCallFactory | None = None
 
-    # -- lifecycle --------------------------------------------------------------------------
-
     async def start(self) -> None:
         """Start the Kurigram user session (no-op if a client was already passed)."""
         if self._client is None:
@@ -105,7 +105,15 @@ class AyClient:
     async def __aexit__(self, *exc_info: object) -> None:
         await self.stop()
 
-    # -- internal helpers -------------------------------------------------------------------
+    async def run(self) -> None:
+        """Start the client, wait until interrupted, and cleanly leave all calls."""
+        from . import idle
+
+        await self.start()
+        try:
+            await idle()
+        finally:
+            await self.stop()
 
     def _require_factory(self) -> GroupCallFactory:
         if self._factory is None:
@@ -114,8 +122,6 @@ class AyClient:
 
     def _call(self, chat_id: int | str) -> GroupCall:
         return self._require_factory()._require(chat_id)
-
-    # -- join / leave -----------------------------------------------------------------------
 
     async def resolve_linked_chat(self, chat_id: int | str) -> int:
         """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
@@ -183,8 +189,6 @@ class AyClient:
         """Stop audio in ``chat_id`` but stay in the call."""
         await self._require_factory().stop_playback(chat_id)
 
-    # -- playback controls ------------------------------------------------------------------
-
     async def pause(self, chat_id: int | str) -> None:
         """Pause playback in ``chat_id`` (audio stays alive via silence)."""
         await self._require_factory().pause(chat_id)
@@ -201,8 +205,6 @@ class AyClient:
         """Go back to the previously played track."""
         return await self._require_factory().previous(chat_id)
 
-    # -- seeking -----------------------------------------------------------------------------
-
     async def seek(self, chat_id: int | str, position: float) -> float:
         """Jump to ``position`` seconds. Returns the position we landed at."""
         return await self._require_factory().seek(chat_id, position)
@@ -218,8 +220,6 @@ class AyClient:
     async def replay(self, chat_id: int | str) -> float:
         """Restart the current track from the beginning."""
         return await self._require_factory().replay(chat_id)
-
-    # -- queue -------------------------------------------------------------------------------
 
     async def remove(self, chat_id: int | str, index: int) -> Any:
         """Remove the track at ``index`` from the pending queue. Returns it or ``None``."""
@@ -246,8 +246,6 @@ class AyClient:
         """
         return await self._require_factory().loop(chat_id, value)
 
-    # -- volume / mute -----------------------------------------------------------------------
-
     async def volume(self, chat_id: int | str, percent: float) -> None:
         """Set playback volume to ``percent`` (100 = unity)."""
         await self._require_factory().set_volume(chat_id, percent)
@@ -259,8 +257,6 @@ class AyClient:
     async def unmute(self, chat_id: int | str) -> None:
         """Server-side unmute our participant in ``chat_id``."""
         await self._require_factory().unmute(chat_id)
-
-    # -- video & DSP -------------------------------------------------------------------------
 
     async def play_video(
         self,
@@ -308,8 +304,6 @@ class AyClient:
         """Active DSP filter for ``chat_id``."""
         return self._require_factory().audio_filter(chat_id)
 
-    # -- introspection -----------------------------------------------------------------------
-
     def get_call(self, chat_id: int | str) -> GroupCall | None:
         """The :class:`~aytgcalls.GroupCall` for ``chat_id``, or ``None``."""
         factory = self._factory
@@ -323,6 +317,47 @@ class AyClient:
     def position(self, chat_id: int | str) -> float:
         """Playback position in seconds for ``chat_id`` (0 if not joined)."""
         return self._require_factory().position(chat_id)
+
+    def time(self, chat_id: int | str) -> float:
+        """Elapsed playback time in seconds for ``chat_id``."""
+        return self._require_factory().time(chat_id)
+
+    async def send_frame(self, chat_id: int | str, pcm: bytes) -> None:
+        """Push raw 48 kHz stereo s16le PCM audio bytes into ``chat_id``."""
+        await self._require_factory().send_frame(chat_id, pcm)
+
+    @property
+    def ping(self) -> float | None:
+        """Average signaling latency in ms across active calls, or ``None``."""
+        return self._factory.ping if self._factory is not None else None
+
+    async def measure_ping(self, chat_id: int | str) -> float:
+        """Measure signaling round-trip latency (ms) to Telegram's SFU for ``chat_id``."""
+        return await self._require_factory().measure_ping(chat_id)
+
+    _cpu_last: tuple[float, float] | None = None
+
+    @staticmethod
+    def cpu_usage() -> float:
+        """Return process CPU time percentage over the Python interpreter's CPU counters."""
+        times = os.times()
+        elapsed = _time.monotonic()
+        cur_cpu = times.user + times.system
+        if AyClient._cpu_last is None:
+            AyClient._cpu_last = (cur_cpu, elapsed)
+            return 0.0
+        prev_cpu, prev_wall = AyClient._cpu_last
+        dt = max(1e-6, elapsed - prev_wall)
+        AyClient._cpu_last = (cur_cpu, elapsed)
+        cpus = os.cpu_count() or 1
+        return round(min(100.0, max(0.0, ((cur_cpu - prev_cpu) / (dt * cpus)) * 100.0)), 2)
+
+    @staticmethod
+    def clear_cache() -> None:
+        """Clear stream URL resolution & verified chat caches."""
+        from .call.factory import GroupCallFactory
+
+        GroupCallFactory.clear_cache()
 
     def duration(self, chat_id: int | str) -> float | None:
         """Track duration in seconds for ``chat_id``, or ``None``."""

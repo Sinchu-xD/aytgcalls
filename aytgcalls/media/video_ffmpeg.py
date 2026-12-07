@@ -103,6 +103,7 @@ class FFmpegVideoProcess:
         self._pump_task: asyncio.Task[None] | None = None
         self._reader: HttpStreamReader | None = None
         self._pump_error: BaseException | None = None
+        self._nalu_buf = bytearray()
         self._eof = False
 
     @property
@@ -179,6 +180,16 @@ class FFmpegVideoProcess:
             with contextlib.suppress(Exception):
                 stdin.close()
 
+    @staticmethod
+    def _find_start_code(buf: bytearray, start: int = 0) -> tuple[int, int]:
+        pos4 = buf.find(b"\x00\x00\x00\x01", start)
+        pos3 = buf.find(b"\x00\x00\x01", start)
+        if pos4 >= 0 and (pos3 < 0 or pos4 <= pos3):
+            return pos4, 4
+        if pos3 >= 0:
+            return pos3, 3
+        return -1, 0
+
     async def read_nalu(self) -> bytes | None:
         """Read one NAL unit (from ``start_code + NAL header`` to next start code).
 
@@ -188,34 +199,36 @@ class FFmpegVideoProcess:
         if self._process is None or self._process.stdout is None:
             raise RuntimeError("FFmpegVideoProcess.read_nalu() called before start()")
 
-        # NAL units in Annex-B start with 0x000001 or 0x00000001
-        buf = bytearray()
-        # First, consume any leftover from previous call.
-        # We look for the start code pattern in the pipe.
+        buf = self._nalu_buf
         try:
             while True:
+                nal_start, sc_len = self._find_start_code(buf)
+                if nal_start >= 0:
+                    next_start, _ = self._find_start_code(buf, nal_start + sc_len)
+                    if next_start >= 0:
+                        nal = bytes(buf[nal_start:next_start])
+                        del buf[:next_start]
+                        return nal
+
+                if self._eof:
+                    if nal_start >= 0:
+                        nal = bytes(buf[nal_start:])
+                        buf.clear()
+                        return nal
+                    return None
+
                 data = await self._process.stdout.read(4096)
                 if not data:
                     self._eof = True
                     if self._pump_error is not None:
                         raise RuntimeError(f"Streaming failed: {self._pump_error}")
                     await self._check_exit()
+                    if nal_start >= 0:
+                        nal = bytes(buf[nal_start:])
+                        buf.clear()
+                        return nal
                     return None
                 buf.extend(data)
-                # Scan for NAL start codes
-                nal_start = buf.find(b"\x00\x00\x00\x01")
-                if nal_start < 0:
-                    nal_start = buf.find(b"\x00\x00\x01")
-                if nal_start >= 0:
-                    # Find the next start code
-                    search_from = nal_start + 3
-                    next_start = buf.find(b"\x00\x00\x00\x01", search_from)
-                    if next_start < 0:
-                        next_start = buf.find(b"\x00\x00\x01", search_from)
-                    if next_start >= 0:
-                        nal = bytes(buf[nal_start:next_start])
-                        del buf[:next_start]
-                        return nal
         except asyncio.CancelledError:
             raise
         except RuntimeError:

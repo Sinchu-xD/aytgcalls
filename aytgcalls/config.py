@@ -123,7 +123,6 @@ class TelegramCredentials:
 class CallConfig:
     """Tunables for a single :class:`~aytgcalls.call.group_call.GroupCall`."""
 
-    # --- media ---------------------------------------------------------------
     ffmpeg_path: str = "ffmpeg"
     #: Opus target bitrate in bits/s. Telegram is happy in the 64–128 kbps range.
     opus_bitrate: int = 96_000
@@ -146,7 +145,6 @@ class CallConfig:
     #: Pre-resolve the next queued track in the background for instant skip/gapless switch.
     prefetch_next: bool = True
 
-    # --- transport -----------------------------------------------------------
     #: STUN/TURN servers. Empty by default: Telegram's SFU has a public IP and
     #: behaves as an ICE-lite peer, so host candidates are sufficient.
     ice_servers: tuple[str, ...] = ()
@@ -155,7 +153,6 @@ class CallConfig:
     #: Reuse a cached DTLS certificate across calls to eliminate per-join keygen cost.
     reuse_dtls_certificate: bool = True
 
-    # --- automation ----------------------------------------------------------
     #: ``play()`` joins the voice chat by itself when it is not joined yet.
     auto_join: bool = True
     #: Automatically join the Telegram group/channel via username or ``bot`` invite link
@@ -174,20 +171,17 @@ class CallConfig:
     #: Where Telegram media is downloaded to. ``None`` uses a temporary directory.
     download_dir: str | None = None
 
-    # --- signaling -----------------------------------------------------------
     #: Seconds between ``phone.CheckGroupCall`` keepalives.
     keepalive_interval: float = 10.0
     #: Join muted (listener mode). Publishers join unmuted.
     join_muted: bool = False
 
-    # --- reconnect -----------------------------------------------------------
     auto_reconnect: bool = True
     reconnect_max_attempts: int = 8
     reconnect_initial_delay: float = 1.0
     reconnect_max_delay: float = 30.0
     reconnect_jitter: float = 0.3
 
-    # --- misc ----------------------------------------------------------------
     debug_signaling: bool = field(default_factory=lambda: env_flag("AYTGCALLS_DEBUG"))
 
     @classmethod

@@ -7,6 +7,7 @@ raw-update handler and dispatches to whichever :class:`GroupCall` owns that call
 from __future__ import annotations
 
 import asyncio
+import weakref
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
@@ -46,7 +47,7 @@ class GroupCallUpdateRouter:
     process do not share state.
     """
 
-    _instances: dict[int, GroupCallUpdateRouter] = {}
+    _instances: weakref.WeakKeyDictionary[Any, GroupCallUpdateRouter] = weakref.WeakKeyDictionary()
 
     def __init__(self, client: Client) -> None:
         self._client = client
@@ -58,14 +59,11 @@ class GroupCallUpdateRouter:
     @classmethod
     def for_client(cls, client: Client) -> GroupCallUpdateRouter:
         """Return the router bound to ``client``, creating it on first use."""
-        key = id(client)
-        router = cls._instances.get(key)
+        router = cls._instances.get(client)
         if router is None:
             router = cls(client)
-            cls._instances[key] = router
+            cls._instances[client] = router
         return router
-
-    # -- subscription -----------------------------------------------------------------
 
     def subscribe(self, call_id: int | None, handler: Handler) -> None:
         if call_id is None:
@@ -82,8 +80,6 @@ class GroupCallUpdateRouter:
             self._subscribers.pop(call_id, None)
         if not self._subscribers and not self._wildcard:
             self._unregister()
-
-    # -- registration -----------------------------------------------------------------
 
     def _ensure_registered(self) -> None:
         if self._registered:
@@ -102,10 +98,8 @@ class GroupCallUpdateRouter:
         except Exception as exc:
             logger.debug("Removing raw update handler failed: %s", exc)
         self._registered = False
-        self._instances.pop(id(self._client), None)
+        self._instances.pop(self._client, None)
         logger.debug("Removed raw update handler")
-
-    # -- dispatch ---------------------------------------------------------------------
 
     async def _on_raw_update(self, client: Client, update: Any, users: Any, chats: Any) -> None:
         event = self._classify(update)

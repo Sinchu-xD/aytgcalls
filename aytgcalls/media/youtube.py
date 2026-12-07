@@ -84,7 +84,11 @@ def AYTUBE_AVAILABLE() -> bool:
 
 def YOUTUBE_MUSIC_AVAILABLE() -> bool:
     """Return True if the YouTubeMusic package or yt-dlp binary is available."""
-    return shutil.which("yt-dlp") is not None
+    try:
+        import YouTubeMusic  # noqa: F401
+        return True
+    except ImportError:
+        return shutil.which("yt-dlp") is not None
 
 
 def is_youtube_url(url: str) -> bool:
@@ -217,11 +221,13 @@ async def resolve_url(url: str, *, cache_ttl: float | None = None) -> AudioSourc
 
     # 2. Fallback to YouTubeMusic or yt-dlp binary
     direct_url: str | None = None
+    resolver_name = "YouTubeMusic"
     cookies = _cookie_path()
     try:
         from YouTubeMusic import get_stream
         direct_url = await get_stream(url, cookies)
     except ImportError:
+        resolver_name = "yt-dlp"
         if shutil.which("yt-dlp") is not None:
             cmd = ["yt-dlp", "-f", "bestaudio/best", "-g", "--no-playlist"]
             if cookies:
@@ -244,25 +250,25 @@ async def resolve_url(url: str, *, cache_ttl: float | None = None) -> AudioSourc
             return None
     except Exception as exc:
         raise MediaSourceError(
-            f"YouTubeMusic failed to resolve {url!r}: {exc}"
+            f"{resolver_name} failed to resolve {url!r}: {exc}"
         ) from exc
 
     if not direct_url:
-        logger.error("YouTubeMusic returned no stream URL for %r — cannot fall back to original URL", url)
+        logger.error("%s returned no stream URL for %r — cannot fall back to original URL", resolver_name, url)
         raise MediaSourceError(
-            f"YouTubeMusic returned no stream URL for {url!r}. "
+            f"{resolver_name} returned no stream URL for {url!r}. "
             "The track may be geo-restricted, age-restricted, or unavailable."
         )
 
     # Reject HLS/DASH manifests as a safety net
     parsed = urlparse(direct_url)
     if parsed.path.endswith((".m3u8", ".mpd")):
-        logger.error("YouTubeMusic returned an HLS/DASH manifest for %r: %s — rejecting", url, parsed.path)
+        logger.error("%s returned an HLS/DASH manifest for %r: %s — rejecting", resolver_name, url, parsed.path)
         raise MediaSourceError(
             f"Resolved URL is an HLS/DASH manifest, not a direct audio stream: {direct_url}"
         )
 
-    logger.info("Resolved via YouTubeMusic %r -> direct videoplayback URL (%s)", url, parsed.hostname)
+    logger.info("Resolved via %s %r -> direct stream URL (%s)", resolver_name, url, parsed.hostname)
 
     source = AudioSource(
         uri=direct_url,

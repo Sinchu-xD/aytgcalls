@@ -391,11 +391,6 @@ def parse_join_response(payload: str | bytes | dict[str, Any]) -> JoinResponse:
     )
 
 
-# --------------------------------------------------------------------------------------
-# JSON -> SDP
-# --------------------------------------------------------------------------------------
-
-
 def join_response_to_sdp(
     response: JoinResponse,
     *,
@@ -420,17 +415,15 @@ def join_response_to_sdp(
     payload_types = response.payload_types or (OPUS_DEFAULT,)
     pt_ids = " ".join(str(pt.id) for pt in payload_types)
 
+    bundle_mids = f"{mid} 1" if video_ssrc is not None else mid
     lines = [
         "v=0",
         f"o=- {session_id} 2 IN IP4 0.0.0.0",
         "s=-",
         "t=0 0",
-        f"a=group:BUNDLE {mid}",
+        f"a=group:BUNDLE {bundle_mids}",
         "a=msid-semantic: WMS *",
     ]
-
-    if video_ssrc is not None:
-        lines.append(f"a=group:BUNDLE {mid}")
 
     lines.append(f"m=audio 9 UDP/TLS/RTP/SAVPF {pt_ids}")
     lines.append("c=IN IP4 0.0.0.0")
@@ -482,10 +475,6 @@ def join_response_to_sdp(
 
     return "\r\n".join(lines) + "\r\n"
 
-
-# --------------------------------------------------------------------------------------
-# SDP -> JSON
-# --------------------------------------------------------------------------------------
 
 _ATTR_RE = re.compile(r"^a=([^:]+)(?::(.*))?$")
 

@@ -323,10 +323,6 @@ class CallStats:
         }
 
 
-# --------------------------------------------------------------------------------------
-# Branded aliases. The public surface of the library is the ``Ay*`` names; the longer
-# descriptive names remain valid so existing code keeps working.
-# --------------------------------------------------------------------------------------
 AyLoop = LoopMode
 AyState = PlaybackState
 AySource = AudioSource

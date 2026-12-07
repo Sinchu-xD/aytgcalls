@@ -142,8 +142,6 @@ class TelegramTransport:
         self._closed = False
         self._connected = asyncio.Event()
 
-    # -- state ------------------------------------------------------------------------
-
     @property
     def ssrc(self) -> int:
         """The audio SSRC (committed in ``phone.joinGroupCall``)."""
@@ -172,8 +170,6 @@ class TelegramTransport:
     @property
     def dtls_state(self) -> str:
         return getattr(self._dtls, "state", "closed")
-
-    # -- phase 1: local parameters ------------------------------------------------------
 
     async def prepare(self) -> JoinPayload:
         """Gather local ICE candidates and build the ``phone.joinGroupCall`` payload."""
@@ -220,8 +216,6 @@ class TelegramTransport:
                 raise TransportError("DTLS certificate produced no fingerprints")
             chosen = prints[0]
         return Fingerprint(hash=chosen.algorithm, fingerprint=chosen.value, setup="active")
-
-    # -- phase 2: connect ---------------------------------------------------------------
 
     async def connect(self, response: JoinResponse) -> None:
         """Apply the SFU's parameters, run ICE + DTLS, and start sending RTP."""
@@ -400,8 +394,6 @@ class TelegramTransport:
             logger.debug("Opus encoder never appeared; keeping aiortc default bitrate")
 
         asyncio.ensure_future(_apply())
-
-    # -- stats / teardown ---------------------------------------------------------------
 
     async def refresh_stats(self) -> CallStats:
         """Pull ``packetsSent`` / ``bytesSent`` from the RTP sender(s)."""

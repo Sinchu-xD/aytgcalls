@@ -36,7 +36,7 @@ from pyrogram import Client, filters  # provided by kurigram
 from pyrogram.enums import ChatType
 from pyrogram.types import Message
 
-from aytgcalls import AudioSource, AyCreds, SourceKind
+from aytgcalls import AudioSource, AyCreds, SourceKind, idle
 from aytgcalls.call.factory import GroupCallFactory
 from aytgcalls.exceptions import AytgcallsError
 from aytgcalls.media.telegram import extract_media_with_kind, is_telegram_media
@@ -390,7 +390,7 @@ async def main() -> None:
     await bot.start()
     print("Assistant and bot are running (Groups + Linked Channels + Channels). Ctrl-C to quit.")
     try:
-        await asyncio.Event().wait()
+        await idle()
     finally:
         await ay.leave_all()
         await bot.stop()

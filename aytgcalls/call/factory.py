@@ -18,7 +18,9 @@ from typing import TYPE_CHECKING, Any
 from ..config import CallConfig
 from ..exceptions import NotJoined
 from ..logger import get_logger
+from ..media.cache import get_resolution_cache
 from ..media.filters import AudioFilter
+from ..telegram.discovery import clear_verified_chats
 from ..telegram.discovery import resolve_linked_chat as _resolve_linked_chat
 from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo, VideoQuality
 from .group_call import GroupCall
@@ -47,8 +49,6 @@ class GroupCallFactory:
         self._calls: dict[int | str, GroupCall] = {}
         self._lock = asyncio.Lock()
 
-    # -- accessors ---------------------------------------------------------------------
-
     @property
     def calls(self) -> dict[int | str, GroupCall]:
         return dict(self._calls)
@@ -74,8 +74,6 @@ class GroupCallFactory:
         if call is None or not call.is_connected:
             raise NotJoined(f"Not in a voice chat in {chat_id!r}")
         return call
-
-    # -- lifecycle ----------------------------------------------------------------------
 
     def create(self, chat_id: int | str, *, config: CallConfig | None = None) -> GroupCall:
         """Create (but do not join) a call object for ``chat_id``."""
@@ -109,8 +107,6 @@ class GroupCallFactory:
     async def resolve_linked_chat(self, chat_id: int | str) -> int:
         """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
         return await _resolve_linked_chat(self.client, chat_id, bot=self.bot)
-
-    # -- the one-liner ------------------------------------------------------------------
 
     async def play(
         self,
@@ -147,8 +143,6 @@ class GroupCallFactory:
             join_as=join_as,
             auto_start=auto_start,
         )
-
-    # -- per-chat controls, mirrored so a bot never touches the call object -------------
 
     async def pause(self, chat_id: int | str) -> None:
         await self._require(chat_id).pause()
@@ -198,6 +192,31 @@ class GroupCallFactory:
         """Playback position in seconds for ``chat_id`` (0 if not joined)."""
         call = self._calls.get(chat_id)
         return call.position if call is not None and call.is_connected else 0.0
+
+    def time(self, chat_id: int | str) -> float:
+        """Alias for :meth:`position` (seconds elapsed for ``chat_id``)."""
+        return self.position(chat_id)
+
+    async def send_frame(self, chat_id: int | str, pcm: bytes) -> None:
+        """Push raw 48 kHz stereo s16le PCM bytes into ``chat_id``."""
+        call = await self.get_or_create(chat_id)
+        await call.send_frame(pcm)
+
+    @property
+    def ping(self) -> float | None:
+        """Average measured signaling latency (ms) across active calls, or ``None``."""
+        values = [c.ping_ms for c in self._calls.values() if c.ping_ms is not None]
+        return round(sum(values) / len(values), 2) if values else None
+
+    async def measure_ping(self, chat_id: int | str) -> float:
+        """Measure signaling round-trip latency (ms) to Telegram's SFU for ``chat_id``."""
+        return await self._require(chat_id).measure_ping()
+
+    @staticmethod
+    def clear_cache() -> None:
+        """Clear resolved stream URLs and verified chat membership caches."""
+        get_resolution_cache().clear()
+        clear_verified_chats()
 
     def duration(self, chat_id: int | str) -> float | None:
         """Track duration in seconds for ``chat_id``, or ``None``."""

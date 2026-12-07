@@ -92,8 +92,6 @@ class FFmpegProcess:
         self._pump_error: BaseException | None = None
         self._eof = False
 
-    # -- lifecycle --------------------------------------------------------------------
-
     @property
     def is_running(self) -> bool:
         return self._process is not None and self._process.returncode is None
@@ -172,8 +170,6 @@ class FFmpegProcess:
             with contextlib.suppress(Exception):
                 stdin.close()
 
-    # -- reading ----------------------------------------------------------------------
-
     async def read(self, size: int | None = None) -> bytes:
         """Read exactly ``size`` bytes, or fewer at end of stream (``b""`` at EOF)."""
         if self._process is None or self._process.stdout is None:
@@ -209,8 +205,6 @@ class FFmpegProcess:
                 returncode=code,
                 stderr=self.stderr_text,
             )
-
-    # -- teardown ---------------------------------------------------------------------
 
     async def stop(self, *, timeout: float = 1.5) -> None:
         """Terminate ffmpeg and reap it. Never leaves a zombie behind.

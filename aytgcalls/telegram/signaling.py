@@ -50,8 +50,6 @@ class GroupCallSignaling:
         self._client = client
         self._pyrogram = import_pyrogram()
 
-    # -- internals --------------------------------------------------------------------
-
     @property
     def raw(self) -> Any:
         return self._pyrogram.raw
@@ -62,8 +60,6 @@ class GroupCallSignaling:
             return await self._client.invoke(request)
         except errors.RPCError as exc:
             raise TelegramCallError(f"{what} failed", rpc_error=exc) from exc
-
-    # -- operations -------------------------------------------------------------------
 
     async def get_group_call(self, call: Any, *, limit: int = 1) -> Any:
         """``phone.GetGroupCall`` — current state and participants."""

@@ -15,7 +15,8 @@ from .sdp import (
     sdp_offer_to_join_params,
 )
 from .track import PcmStreamTrack
-from .webrtc import TelegramTransport
+from .video import H264StreamTrack
+from .webrtc import TelegramTransport, get_cached_certificate
 
 __all__ = [
     "Fingerprint",
@@ -31,5 +32,7 @@ __all__ = [
     "sdp_answer_to_join_response",
     "sdp_offer_to_join_params",
     "PcmStreamTrack",
+    "H264StreamTrack",
     "TelegramTransport",
+    "get_cached_certificate",
 ]

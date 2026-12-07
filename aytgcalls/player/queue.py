@@ -41,8 +41,6 @@ class TrackQueue:
         #: Reshuffle the pending list every time the queue wraps around.
         self.auto_shuffle = False
 
-    # -- introspection ------------------------------------------------------------------
-
     @property
     def current(self) -> AudioSource | None:
         """The track being played right now (not part of ``items``)."""
@@ -71,8 +69,6 @@ class TrackQueue:
             f"<TrackQueue current={self._current} pending={len(self._items)} "
             f"loop={self.loop.value}>"
         )
-
-    # -- mutation ------------------------------------------------------------------------
 
     async def add(self, source: Any, *, position: int | None = None) -> AudioSource:
         """Append (or insert) a track. Accepts a path, URL or :class:`AudioSource`."""
@@ -114,8 +110,6 @@ class TrackQueue:
         async with self._lock:
             item = self._items.pop(source_index)
             self._items.insert(max(0, min(target_index, len(self._items))), item)
-
-    # -- advancing -------------------------------------------------------------------------
 
     async def next(self) -> AudioSource | None:
         """Advance according to the loop mode and return the new current track.

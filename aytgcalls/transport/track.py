@@ -62,8 +62,6 @@ class PcmStreamTrack(MediaStreamTrack):
         #: Set when a real (non-silence) frame has been sent at least once.
         self.started = asyncio.Event()
 
-    # -- wiring -------------------------------------------------------------------
-
     def set_provider(self, provider: FrameProvider | None) -> None:
         """Swap the frame source (used when the player starts/stops)."""
         self._provider = provider
@@ -71,8 +69,6 @@ class PcmStreamTrack(MediaStreamTrack):
     @property
     def stats(self) -> CallStats:
         return self._stats
-
-    # -- pacing -------------------------------------------------------------------
 
     async def _pace(self) -> None:
         """Sleep until this frame's slot, correcting for accumulated drift."""
@@ -88,8 +84,6 @@ class PcmStreamTrack(MediaStreamTrack):
             # Resync instead of flushing a burst of catch-up packets.
             logger.warning("Sender drifted %.0f ms; resyncing clock", -delay * 1000)
             self._deadline = time.monotonic()
-
-    # -- MediaStreamTrack -----------------------------------------------------------
 
     async def recv(self) -> AudioFrame:
         if self._closed or self.readyState != "live":

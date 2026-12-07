@@ -28,7 +28,7 @@ logger = get_logger("media.http")
 
 __all__ = ["HttpStreamReader", "DEFAULT_USER_AGENT", "create_shared_http_session"]
 
-DEFAULT_USER_AGENT = "aytgcalls/0.2 (+https://github.com/aytgcalls/aytgcalls)"
+DEFAULT_USER_AGENT = "aytgcalls/0.7.0 (+https://github.com/Sinchu-xD/aytgcalls)"
 
 
 def create_shared_http_session(
@@ -77,8 +77,6 @@ class HttpStreamReader:
         self._owns_session: bool = session is None
         self._closed = False
 
-    # -- lifecycle ---------------------------------------------------------------------
-
     async def _ensure_session(self) -> aiohttp.ClientSession:
         import aiohttp
 
@@ -99,8 +97,6 @@ class HttpStreamReader:
                 await session.close()
             except Exception as exc:
                 logger.debug("closing HTTP session failed: %s", exc)
-
-    # -- streaming ---------------------------------------------------------------------
 
     async def iter_chunks(self) -> AsyncIterator[bytes]:
         """Yield response body chunks, transparently resuming after a network drop.

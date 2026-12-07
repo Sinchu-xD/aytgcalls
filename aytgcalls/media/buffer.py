@@ -44,8 +44,6 @@ class PcmRingBuffer:
         self.frames_written = 0
         self.frames_read = 0
 
-    # -- introspection ----------------------------------------------------------------
-
     @property
     def capacity_frames(self) -> int:
         return self._capacity
@@ -74,8 +72,6 @@ class PcmRingBuffer:
     def at_eof(self) -> bool:
         """EOF marker pushed *and* everything drained."""
         return self._eof and self._queue.empty()
-
-    # -- writing ----------------------------------------------------------------------
 
     async def write(self, frame: bytes) -> None:
         """Append one frame, awaiting space (this is the writer's backpressure)."""
@@ -110,8 +106,6 @@ class PcmRingBuffer:
     def reset_eof(self) -> None:
         """Clear the EOF flag when a new source starts feeding the same buffer."""
         self._eof = False
-
-    # -- reading ----------------------------------------------------------------------
 
     async def wait_primed(self, timeout: float | None = None) -> bool:
         """Block until the prefetch threshold (or EOF) is reached."""
@@ -169,8 +163,6 @@ class PcmRingBuffer:
             return None
         self.frames_read += 1
         return frame
-
-    # -- lifecycle --------------------------------------------------------------------
 
     def clear(self) -> None:
         """Drop everything buffered (used by skip/stop so stale audio never plays)."""

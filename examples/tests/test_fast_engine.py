@@ -544,3 +544,154 @@ async def test_ensure_assistant_in_chat_and_auto_join_retry(monkeypatch: pytest.
     banned_only.member_status = "banned"
     with pytest.raises(NotInGroup, match="banned"):
         await ensure_assistant_in_chat(banned_only, -100777)  # type: ignore[arg-type]
+
+
+async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from types import SimpleNamespace
+
+    import aytgcalls.player.player as player_mod
+    from aytgcalls import (
+        AyClient,
+        AyFac,
+        CallConfig,
+        GroupCall,
+        clear_cache,
+    )
+    from aytgcalls.media.cache import ResolutionCache
+    from aytgcalls.media.video_ffmpeg import FFmpegVideoProcess
+    from aytgcalls.telegram.updates import CallUpdateEvent
+    from aytgcalls.transport.sdp import (
+        Fingerprint,
+        JoinResponse,
+        TransportDescription,
+        join_response_to_sdp,
+    )
+    from aytgcalls.types import BYTES_PER_FRAME
+
+    # 1. FFmpegVideoProcess.read_nalu() preserves remaining buffer across calls & flushes EOF.
+    sample_vid = AudioSource(uri="fake.mp4", kind=SourceKind.FILE, title="fake")
+    vproc = FFmpegVideoProcess(sample_vid)
+    payload = b"\x00\x00\x00\x01NAL1_DATA\x00\x00\x01NAL2_DATA\x00\x00\x00\x01NAL3_END"
+
+    class FakeStdout:
+        def __init__(self, data: bytes) -> None:
+            self._chunks = [data, b""]
+
+        async def read(self, n: int) -> bytes:
+            return self._chunks.pop(0) if self._chunks else b""
+
+    class FakeProcess:
+        stdout = FakeStdout(payload)
+        returncode = 0
+
+        async def wait(self) -> int:
+            return 0
+
+    vproc._process = FakeProcess()  # type: ignore[assignment]  # noqa: SLF001
+    n1 = await vproc.read_nalu()
+    n2 = await vproc.read_nalu()
+    n3 = await vproc.read_nalu()
+    n4 = await vproc.read_nalu()
+    assert n1 == b"\x00\x00\x00\x01NAL1_DATA"
+    assert n2 == b"\x00\x00\x01NAL2_DATA"
+    assert n3 == b"\x00\x00\x00\x01NAL3_END"
+    assert n4 is None
+
+    # 2. ResolutionCache supports explicit ttl even when default_ttl == 0, and clear_cache works.
+    rc = ResolutionCache(default_ttl=0.0)
+    rc.put("k", AudioSource(uri="https://cdn.example/x.mp3", kind=SourceKind.URL), ttl=60.0)
+    assert rc.get("k") is not None
+    clear_cache()
+
+    # 3. Multi-stream SDP emits single a=group:BUNDLE 0 1 instead of duplicate lines.
+    sdp = join_response_to_sdp(
+        JoinResponse(
+            transport=TransportDescription(
+                ufrag="u", pwd="p", fingerprints=(Fingerprint("sha-256", "AA:BB", "passive"),)
+            )
+        ),
+        video_ssrc=123456,
+    )
+    assert "a=group:BUNDLE 0 1" in sdp
+    assert sdp.count("a=group:BUNDLE") == 1
+
+    # 4. Stale self-left SSRC is ignored while matching self SSRC leaves; on_participant_update fires.
+    fake_user = SimpleNamespace(me=SimpleNamespace(id=42, is_bot=False))
+    call = GroupCall(fake_user, -1001)  # type: ignore[arg-type]
+    call._transport = SimpleNamespace(ssrc=9999)  # type: ignore[assignment]  # noqa: SLF001
+    left_calls: list[object] = []
+
+    async def fake_leave(*, reason: object = None) -> None:
+        left_calls.append(reason)
+
+    call.leave = fake_leave  # type: ignore[method-assign]
+    seen_parts: list[list[object]] = []
+
+    @call.on_participant_update
+    def _on_part(_c: GroupCall, parts: list[object]) -> None:
+        seen_parts.append(parts)
+
+    # Stale old SSRC=1111 != current SSRC=9999 -> must NOT trigger leave.
+    stale_part = SimpleNamespace(peer=SimpleNamespace(user_id=42), left=True, source=1111)
+    await call._on_update(CallUpdateEvent("participants", 1, None, participants=[stale_part]))  # noqa: SLF001
+    assert left_calls == []
+    assert len(seen_parts) == 1
+
+    # Matching current SSRC=9999 -> triggers leave.
+    live_part = SimpleNamespace(peer=SimpleNamespace(user_id=42), left=True, source=9999)
+    await call._on_update(CallUpdateEvent("participants", 1, None, participants=[live_part]))  # noqa: SLF001
+    assert len(left_calls) == 1
+
+    # 5. Queued plain song queries resolve in Player._reader_loop() too.
+    async def fake_saavn(source: str, *, cache_ttl: float | None = None) -> AudioSource:
+        return AudioSource(uri="https://cdn.example/q.mp3", kind=SourceKind.URL, title="Q")
+
+    async def fake_yt_none(query: str, *, cache_ttl: float | None = None) -> None:
+        return None
+
+    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn)
+    monkeypatch.setattr(player_mod, "search_aytube", fake_yt_none)
+    # _is_plain_song_query is triggered for queued track entries as well
+    queued_src = AudioSource.from_any("Kesariya")
+    assert queued_src.kind is SourceKind.FILE
+    resolved_q = await player_mod.Player._resolve_source(
+        Player(PcmStreamTrack(), config=CallConfig(buffer_ms=160, prefetch_ms=20)), queued_src.uri
+    )
+    assert resolved_q.uri == "https://cdn.example/q.mp3"
+
+    # 6. RAW_PCM push via Player.send_frame() produces playable PCM frames.
+    import asyncio
+
+    pcm_track = PcmStreamTrack()
+    player = Player(pcm_track, config=CallConfig(buffer_ms=160, prefetch_ms=20))
+    frame_bytes = b"\x11\x22" * (BYTES_PER_FRAME // 2)
+    await player.send_frame(frame_bytes)
+    await player.finish_raw_pcm()
+    await asyncio.sleep(0.05)
+    got = await pcm_track._provider()  # type: ignore[misc]  # noqa: SLF001
+    assert got == frame_bytes
+    await player.close()
+
+    # 7. AyClient exposes py-tgcalls ergonomics (cpu_usage, time, ping, clear_cache).
+    assert isinstance(AyClient.cpu_usage(), float)
+    AyFac.clear_cache()
+
+    # 8. Queued resolution failure in _reader_loop emits StreamEndReason.ERROR and advances cleanly.
+    async def fake_saavn_none(source: str, *, cache_ttl: float | None = None) -> None:
+        return None
+
+    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn_none)
+    events: list[tuple[str, object]] = []
+    q_track = PcmStreamTrack()
+    q_player = Player(
+        q_track,
+        config=CallConfig(buffer_ms=160, prefetch_ms=20),
+        on_stream_end=lambda src, reason: events.append((src.uri, reason)),
+    )
+    await q_player.queue.add(AudioSource.from_any("UnknownMissingSongXYZ"))
+    await q_player.play()
+    await asyncio.sleep(0.15)
+    assert any(uri == "UnknownMissingSongXYZ" for uri, _ in events)
+    await q_player.close()

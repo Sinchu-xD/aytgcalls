@@ -71,8 +71,6 @@ class OpusEncoder:
                 "(apt install libopus0 / brew install opus) and reinstall `av`."
             ) from exc
 
-    # -- encoding -----------------------------------------------------------------------
-
     def encode(self, pcm: bytes) -> list[bytes]:
         """Encode one 20 ms PCM frame (3840 bytes) into Opus packet payloads."""
         if len(pcm) != BYTES_PER_FRAME:

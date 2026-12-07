@@ -67,6 +67,7 @@ __all__ = ["GroupCall", "AyCall"]
 
 StreamEndHandler = Callable[["GroupCall", AudioSource, StreamEndReason], Awaitable[None] | None]
 DisconnectHandler = Callable[["GroupCall", DisconnectReason], Awaitable[None] | None]
+ParticipantHandler = Callable[["GroupCall", list[Any]], Awaitable[None] | None]
 
 
 class GroupCall:
@@ -127,11 +128,11 @@ class GroupCall:
 
         self._stream_end_handlers: list[StreamEndHandler] = []
         self._disconnect_handlers: list[DisconnectHandler] = []
+        self._participant_handlers: list[ParticipantHandler] = []
+        self._ping_ms: float | None = None
 
         # Auto-leave when the queue runs dry, cancelled the moment playback resumes.
         self.player.state.on_change(self._on_player_state)
-
-    # -- introspection -----------------------------------------------------------------
 
     @property
     def queue(self) -> TrackQueue:
@@ -163,8 +164,6 @@ class GroupCall:
             f"state={self.playback_state.value}>"
         )
 
-    # -- events -------------------------------------------------------------------------
-
     def on_stream_end(self, handler: StreamEndHandler) -> StreamEndHandler:
         """Decorator: called with ``(call, source, reason)`` when a track finishes."""
         self._stream_end_handlers.append(handler)
@@ -173,6 +172,11 @@ class GroupCall:
     def on_disconnect(self, handler: DisconnectHandler) -> DisconnectHandler:
         """Decorator: called with ``(call, reason)`` when the call ends."""
         self._disconnect_handlers.append(handler)
+        return handler
+
+    def on_participant_update(self, handler: ParticipantHandler) -> ParticipantHandler:
+        """Decorator: called with ``(call, participants)`` when VC participants change."""
+        self._participant_handlers.append(handler)
         return handler
 
     def _handle_stream_end(self, source: AudioSource, reason: StreamEndReason) -> None:
@@ -197,8 +201,6 @@ class GroupCall:
                     await result
             except Exception:
                 logger.exception("on_disconnect handler failed")
-
-    # -- join / leave ----------------------------------------------------------------------
 
     async def join(
         self,
@@ -375,8 +377,6 @@ class GroupCall:
             self._leaving = False
         await self._fire_disconnect(reason)
 
-    # -- playback (delegates to the player) --------------------------------------------------
-
     def _require_joined(self) -> None:
         if not self._joined.is_set():
             raise NotJoined("Not joined to a voice chat; call await call.join(chat_id) first.")
@@ -426,10 +426,15 @@ class GroupCall:
             logger.info("Queued %s (position %d)", track.display_name, len(self.queue))
             return track, False
         if video:
-            track, _ = await asyncio.gather(
-                self.player.play(source),
-                self.player.play_video(source, quality=video_quality),
-            )
+            try:
+                track, _ = await asyncio.gather(
+                    self.player.play(source),
+                    self.player.play_video(source, quality=video_quality),
+                )
+            except BaseException:
+                with contextlib.suppress(Exception):
+                    await self.player.stop(clear_queue=False)
+                raise
             await self._sync_video_state(stopped=False, paused=False)
             return track, True
         return await self.player.play(source), True
@@ -508,6 +513,12 @@ class GroupCall:
     def is_playing_video(self) -> bool:
         return self.player.is_playing_video
 
+    async def send_frame(self, pcm: bytes) -> None:
+        """Push raw PCM bytes (48 kHz stereo s16le) into a live stream (``RAW_PCM``)."""
+        await self._ensure_joined()
+        self._cancel_auto_leave()
+        await self.player.send_frame(pcm)
+
     async def set_filter(self, audio_filter: AudioFilter | str | None) -> AudioFilter:
         """Apply a real-time NumPy DSP filter (``bass_boost``, ``8d``, ``karaoke``, ``none``)."""
         return await self.player.set_filter(audio_filter)
@@ -572,8 +583,6 @@ class GroupCall:
         self._require_joined()
         return await self.player.previous()
 
-    # -- seeking ---------------------------------------------------------------------------
-
     async def seek(self, position: float) -> float:
         """Jump to an absolute position, in seconds. Returns where we landed."""
         self._require_joined()
@@ -593,8 +602,6 @@ class GroupCall:
         """Restart the current track from the beginning."""
         self._require_joined()
         return await self.player.replay()
-
-    # -- queue helpers ----------------------------------------------------------------------
 
     async def shuffle(self) -> None:
         """Shuffle the pending queue."""
@@ -679,8 +686,6 @@ class GroupCall:
             self.queue.loop_times = max(1, int(mode))
         return self.queue.loop
 
-    # -- playback state ---------------------------------------------------------------------
-
     @property
     def position(self) -> float:
         """Seconds of the current track already sent."""
@@ -719,14 +724,18 @@ class GroupCall:
             self._require_joined()
             assert self._discovered is not None
             await self._signaling.edit_participant(
-                self._discovered.input_call, volume=telegram_volume(percent)
+                self._discovered.input_call,
+                participant=self._join_as,
+                volume=telegram_volume(percent),
             )
 
     async def mute(self, muted: bool = True) -> None:
         """Server-side mute/unmute of our own participant."""
         self._require_joined()
         assert self._discovered is not None
-        await self._signaling.edit_participant(self._discovered.input_call, muted=muted)
+        await self._signaling.edit_participant(
+            self._discovered.input_call, participant=self._join_as, muted=muted
+        )
 
     async def unmute(self) -> None:
         """Server-side unmute of our own participant.
@@ -751,8 +760,6 @@ class GroupCall:
     def loop_mode(self) -> LoopMode:
         """The active :class:`LoopMode` (set it with :meth:`loop`)."""
         return self.queue.loop
-
-    # -- auto-leave ---------------------------------------------------------------------------
 
     def _on_player_state(self, previous: PlaybackState, current: PlaybackState) -> None:
         """Arm or disarm auto-leave as playback starts and stops.
@@ -793,8 +800,6 @@ class GroupCall:
         except Exception:
             logger.exception("Auto-leave failed")
 
-    # -- keepalive ----------------------------------------------------------------------------
-
     def _start_keepalive(self) -> None:
         if self._keepalive_task is None or self._keepalive_task.done():
             self._keepalive_task = asyncio.ensure_future(self._keepalive_loop())
@@ -816,9 +821,11 @@ class GroupCall:
                 if self._transport is None or self._discovered is None:
                     continue
                 try:
+                    t_ping = time.perf_counter()
                     alive = await self._signaling.check(
                         self._discovered.input_call, [self._transport.ssrc]
                     )
+                    self._ping_ms = round((time.perf_counter() - t_ping) * 1000.0, 2)
                 except TelegramCallError as exc:
                     logger.warning("Keepalive failed: %s", exc)
                     misses += 1
@@ -834,8 +841,6 @@ class GroupCall:
         except Exception:
             logger.exception("Keepalive loop crashed")
             raise
-
-    # -- updates / reconnect -------------------------------------------------------------------
 
     def _subscribe_updates(self) -> None:
         if self._discovered is None:
@@ -862,14 +867,36 @@ class GroupCall:
                     await self._transport.add_remote_candidates(extra)
         elif event.kind == "participants":
             await self._check_self_participant(event)
+            participants = event.extra.get("participants", [])
+            for handler in self._participant_handlers:
+                try:
+                    result = handler(self, participants)
+                    if asyncio.iscoroutine(result):
+                        asyncio.ensure_future(result)
+                except Exception:
+                    logger.exception("on_participant_update handler failed")
+
+    def _is_self_peer(self, peer: Any) -> bool:
+        me_id = getattr(getattr(self.client, "me", None), "id", None)
+        if peer is None:
+            return False
+        if me_id is not None and getattr(peer, "user_id", None) == me_id:
+            return True
+        join_as_channel = getattr(self._join_as, "channel_id", None)
+        if join_as_channel is not None and getattr(peer, "channel_id", None) == join_as_channel:
+            return True
+        return False
 
     async def _check_self_participant(self, event: CallUpdateEvent) -> None:
-        me_id = getattr(getattr(self.client, "me", None), "id", None)
+        current_ssrc = self.ssrc
         for participant in event.extra.get("participants", []):
-            peer = getattr(participant, "peer", None)
-            if getattr(peer, "user_id", None) != me_id:
+            if not self._is_self_peer(getattr(participant, "peer", None)):
                 continue
-            if getattr(participant, "left", False):
+            part_source = getattr(participant, "source", None)
+            if (
+                getattr(participant, "left", False)
+                and (not part_source or current_ssrc is None or int(part_source) == int(current_ssrc))
+            ):
                 logger.warning("We were removed from the voice chat")
                 await self.leave(reason=DisconnectReason.KICKED)
                 return
@@ -899,15 +926,42 @@ class GroupCall:
         """One reconnect attempt: rediscover (the call id may have changed) and rejoin."""
         if self._chat_id is None:
             raise AytgcallsError("Cannot reconnect: no chat id recorded")
-        self._discovered = await discover_group_call(self.client, self._chat_id)
+        old_call_id = getattr(getattr(self._discovered, "input_call", None), "id", None)
+        self._discovered = await discover_group_call(
+            self.client,
+            self._chat_id,
+            auto_start=self.config.auto_start,
+            start_scheduled=self.config.start_scheduled,
+        )
+        new_call_id = getattr(self._discovered.input_call, "id", None)
         await self._connect()
         self._joined.set()
+        if new_call_id != old_call_id:
+            if self._router is not None and old_call_id is not None:
+                self._router.unsubscribe(old_call_id, self._on_update)
+            self._subscribe_updates()
         self._start_keepalive()
+        if self.is_playing_video:
+            await self._sync_video_state(
+                stopped=False, paused=self._video_track.is_paused
+            )
         logger.info("Rejoined voice chat in %s", self._chat_id)
         if self.player.playback_state in (PlaybackState.PLAYING, PlaybackState.PAUSED):
             logger.info("Playback continues on the new transport")
 
-    # -- diagnostics ------------------------------------------------------------------------------
+    @property
+    def ping_ms(self) -> float | None:
+        """Latest measured signaling round-trip latency in milliseconds."""
+        return self._ping_ms
+
+    async def measure_ping(self) -> float:
+        """Measure round-trip latency to Telegram's SFU signaling via ``phone.CheckGroupCall``."""
+        self._require_joined()
+        assert self._discovered is not None and self._transport is not None
+        t0 = time.perf_counter()
+        await self._signaling.check(self._discovered.input_call, [self._transport.ssrc])
+        self._ping_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        return self._ping_ms
 
     async def get_stats(self) -> CallStats:
         """Refresh and return transport statistics (RTP packets sent, ICE/DTLS state)."""
@@ -1028,8 +1082,6 @@ class GroupCall:
             },
             indent=2,
         )
-
-    # -- context manager ---------------------------------------------------------------------------
 
     async def __aenter__(self) -> GroupCall:
         return self
