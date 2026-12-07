@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/Sinchu-xD/aytgcalls">
-  <img src="assets/banner.svg?v=2" alt="AyCalls — Ultra-Fast Telegram Voice &amp; Video Engine" width="100%"/>
+  <img src="assets/banner.svg" alt="AyCalls — Ultra-Fast Telegram Voice &amp; Video Engine" width="100%"/>
 </a>
 
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/v/aytgcalls?style=flat-square&logo=pypi&logoColor=white&color=0ea5e9" alt="PyPI"/></a>
@@ -15,7 +15,7 @@
 </div>
 
 <div align="center">
-  <img src="assets/features.svg?v=2" alt="AyCalls Bento Features" width="100%"/>
+  <img src="assets/features.svg" alt="AyCalls Bento Features" width="100%"/>
 </div>
 
 <a id="quick-start"></a>
@@ -54,12 +54,12 @@ await client.end(-1001234567890)
 ```
 
 <div align="center">
-  <img src="assets/showcase.svg?v=2" alt="Video Presets, Live NumPy DSP &amp; Channels Showcase" width="100%"/>
+  <img src="assets/presets.svg" alt="Video Presets, Live NumPy DSP &amp; Channels Showcase" width="100%"/>
 </div>
 
 <a id="benchmarks"></a>
 <div align="center">
-  <img src="assets/benchmark.svg?v=2" alt="AyCalls vs PyTgCalls Full Benchmark Dashboard" width="100%"/>
+  <img src="assets/benchmark.svg" alt="AyCalls vs PyTgCalls Full Benchmark Dashboard" width="100%"/>
 </div>
 
 <details>
