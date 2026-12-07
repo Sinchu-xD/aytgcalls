@@ -8,8 +8,8 @@
 
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/v/aytgcalls?style=for-the-badge&logo=pypi&logoColor=white&color=0ea5e9" alt="PyPI"/></a>
 <a href="https://pepy.tech/projects/aytgcalls"><img src="https://img.shields.io/pepy/dt/aytgcalls?style=for-the-badge&logo=pypi&logoColor=white&label=Downloads&color=ec4899" alt="Total Downloads"/></a>
+<a href="https://github.com/Sinchu-xD/aytgcalls"><img src="https://img.shields.io/github/stars/Sinchu-xD/aytgcalls?style=for-the-badge&logo=github&color=10b981" alt="GitHub Stars"/></a>
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/pyversions/aytgcalls?style=for-the-badge&logo=python&logoColor=white&color=6366f1" alt="Python"/></a>
-<a href="examples/tests/"><img src="https://img.shields.io/badge/Tests-289%20Passed-10b981?style=for-the-badge&logo=pytest&logoColor=white" alt="Tests"/></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge&logo=open-source-initiative&logoColor=white" alt="MIT"/></a>
 
 <br/><br/>
@@ -25,7 +25,7 @@
   <a href="#-benchmarks">Benchmarks</a> •
   <a href="#-aytgcalls-vs-py-tgcalls">Comparison</a> •
   <a href="#-architecture">Architecture</a> •
-  <a href="#-docs--api">Docs &amp; API</a>
+  <a href="#-api--config">API &amp; Config</a>
 </p>
 
 </div>
@@ -33,7 +33,7 @@
 ---
 
 <div align="center">
-  <img src="assets/features.svg" alt="AyCalls Core Features Bento Grid" width="100%"/>
+  <img src="assets/features.svg" alt="AyCalls Bento Features" width="100%"/>
 </div>
 
 ---
@@ -73,6 +73,12 @@ await client.end(-1001234567890)
 
 ---
 
+<div align="center">
+  <img src="assets/showcase.svg" alt="Video Presets, Live NumPy DSP & Channels Showcase" width="100%"/>
+</div>
+
+---
+
 ## 📊 Benchmarks
 
 <div align="center">
@@ -93,9 +99,7 @@ await client.end(-1001234567890)
 | **30s Full Pipeline (1,500f)** | `0.1871 s` (`0.2384 s` `vol=80%`) | **`0.0944 s`** (`ntgcalls` C++) | `ntgcalls` ~2× sustained |
 
 <details>
-<summary><strong>🧪 Reproduce Benchmarks &amp; Test Notes</strong></summary>
-
-Measured locally on Ubuntu Linux (`Python 3.12.3`) in isolated venvs without live Telegram SFU network round-trip latency.
+<summary><strong>🧪 Reproduce Benchmarks Locally</strong></summary>
 
 ```bash
 python examples/scripts/benchmark_vs_pytgcalls.py \
@@ -131,7 +135,7 @@ python examples/scripts/benchmark_vs_pytgcalls.py \
 
 ---
 
-## 📚 Docs & API
+## 📚 API & Config
 
 <details>
 <summary><strong>🎬 Video Presets, Cover Art &amp; Live NumPy DSP</strong></summary>
@@ -171,7 +175,7 @@ await client.discard_call("@channel")
 </details>
 
 <details>
-<summary><strong>⚙️ Config, Styles (<code>AyClient</code> / <code>AyFac</code> / <code>AyCall</code>) &amp; Troubleshooting</strong></summary>
+<summary><strong>⚙️ Configuration, Usage Styles &amp; System Dependencies</strong></summary>
 
 ```python
 from aytgcalls import AyConfig, AyFac, AyCall
@@ -191,8 +195,7 @@ config = AyConfig(
 - **Styles:** `AyClient` (all-in-one), `AyFac` (bring your own `pyrogram.Client`), `AyCall` (`@call.on_stream_end`, `@call.on_disconnect`).
 - **Env:** `API_ID`, `API_HASH`, `STRING_SESSION`, `BOT_TOKEN`, `AYTGCALLS_DEBUG=1`.
 - **System deps:** `sudo apt install -y ffmpeg libopus0`.
-- **VPS live test:** `TEST_CHAT_ID=-100... python examples/scripts/live_check.py`.
-- **Dev suite:** `pytest -q --ignore=examples/tests/test_youtube.py` (`289 passed`) · `ruff check aytgcalls && mypy aytgcalls`.
+- **VPS live check:** `TEST_CHAT_ID=-100... python examples/scripts/live_check.py`.
 
 </details>
 

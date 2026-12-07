@@ -1,82 +1,96 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" width="920" height="260" role="img" aria-label="AyCalls Banner">
   <defs>
     <linearGradient id="heroBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#090d16"/>
-      <stop offset="55%" stop-color="#111827"/>
+      <stop offset="0%" stop-color="#070b14"/>
+      <stop offset="55%" stop-color="#0f172a"/>
       <stop offset="100%" stop-color="#1e1b4b"/>
     </linearGradient>
+    <radialGradient id="glowCyan" cx="22%" cy="35%" r="45%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowPink" cx="85%" cy="65%" r="45%">
+      <stop offset="0%" stop-color="#ec4899" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#ec4899" stop-opacity="0"/>
+    </radialGradient>
     <linearGradient id="neon" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#22d3ee"/>
       <stop offset="50%" stop-color="#818cf8"/>
       <stop offset="100%" stop-color="#f472b6"/>
     </linearGradient>
     <linearGradient id="cardBg" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#1f2937" stop-opacity="0.7"/>
-      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.9"/>
+      <stop offset="0%" stop-color="#1e293b" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0.92"/>
     </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#94a3b8" opacity="0.12"/>
+    </pattern>
   </defs>
 
   <!-- Outer Card -->
-  <rect x="2" y="2" width="916" height="256" rx="20" fill="url(#heroBg)" stroke="url(#neon)" stroke-width="2"/>
+  <rect x="2" y="2" width="916" height="256" rx="22" fill="url(#heroBg)" stroke="url(#neon)" stroke-width="2"/>
+  <rect x="2" y="2" width="916" height="256" rx="22" fill="url(#dots)"/>
+  <rect x="2" y="2" width="916" height="256" rx="22" fill="url(#glowCyan)"/>
+  <rect x="2" y="2" width="916" height="256" rx="22" fill="url(#glowPink)"/>
 
-  <!-- Subtle background waveform -->
-  <g opacity="0.14" fill="#38bdf8">
-    <rect x="610" y="95" width="8" height="70" rx="4"/>
-    <rect x="626" y="65" width="8" height="130" rx="4"/>
-    <rect x="642" y="45" width="8" height="170" rx="4"/>
-    <rect x="658" y="80" width="8" height="100" rx="4"/>
-    <rect x="674" y="55" width="8" height="150" rx="4"/>
-    <rect x="690" y="105" width="8" height="50" rx="4"/>
-    <rect x="706" y="70" width="8" height="120" rx="4"/>
-    <rect x="722" y="40" width="8" height="180" rx="4"/>
-    <rect x="738" y="85" width="8" height="90" rx="4"/>
-    <rect x="754" y="60" width="8" height="140" rx="4"/>
-    <rect x="770" y="100" width="8" height="60" rx="4"/>
-    <rect x="786" y="75" width="8" height="110" rx="4"/>
-    <rect x="802" y="50" width="8" height="160" rx="4"/>
-    <rect x="818" y="90" width="8" height="80" rx="4"/>
-    <rect x="834" y="65" width="8" height="130" rx="4"/>
-    <rect x="850" y="95" width="8" height="70" rx="4"/>
+  <!-- Background waveform -->
+  <g opacity="0.18" fill="url(#neon)">
+    <rect x="614" y="95" width="7" height="70" rx="3.5"/>
+    <rect x="629" y="65" width="7" height="130" rx="3.5"/>
+    <rect x="644" y="42" width="7" height="176" rx="3.5"/>
+    <rect x="659" y="80" width="7" height="100" rx="3.5"/>
+    <rect x="674" y="54" width="7" height="152" rx="3.5"/>
+    <rect x="689" y="102" width="7" height="56" rx="3.5"/>
+    <rect x="704" y="68" width="7" height="124" rx="3.5"/>
+    <rect x="719" y="38" width="7" height="184" rx="3.5"/>
+    <rect x="734" y="84" width="7" height="92" rx="3.5"/>
+    <rect x="749" y="58" width="7" height="144" rx="3.5"/>
+    <rect x="764" y="98" width="7" height="64" rx="3.5"/>
+    <rect x="779" y="72" width="7" height="116" rx="3.5"/>
+    <rect x="794" y="48" width="7" height="164" rx="3.5"/>
+    <rect x="809" y="88" width="7" height="84" rx="3.5"/>
+    <rect x="824" y="64" width="7" height="132" rx="3.5"/>
+    <rect x="839" y="92" width="7" height="76" rx="3.5"/>
   </g>
 
   <!-- Logo Emblem -->
-  <g transform="translate(36, 48)">
-    <rect x="0" y="0" width="112" height="112" rx="26" fill="#0f172a" stroke="url(#neon)" stroke-width="2.5"/>
-    <rect x="18" y="46" width="6" height="20" rx="3" fill="#22d3ee"/>
-    <rect x="28" y="34" width="6" height="44" rx="3" fill="#38bdf8"/>
-    <rect x="88" y="46" width="6" height="20" rx="3" fill="#ec4899"/>
-    <rect x="78" y="34" width="6" height="44" rx="3" fill="#a855f7"/>
-    <polygon points="44,34 72,56 44,78" fill="url(#neon)"/>
-    <polygon points="54,41 49,56 56,56 52,71 63,53 56,53" fill="#ffffff"/>
+  <g transform="translate(36, 46)">
+    <rect x="0" y="0" width="114" height="114" rx="28" fill="#0b1120" stroke="url(#neon)" stroke-width="2.5"/>
+    <rect x="18" y="47" width="6" height="20" rx="3" fill="#22d3ee"/>
+    <rect x="28" y="34" width="6" height="46" rx="3" fill="#38bdf8"/>
+    <rect x="90" y="47" width="6" height="20" rx="3" fill="#ec4899"/>
+    <rect x="80" y="34" width="6" height="46" rx="3" fill="#a855f7"/>
+    <polygon points="45,34 74,57 45,80" fill="url(#neon)"/>
+    <polygon points="55,41 50,57 57,57 53,72 64,54 57,54" fill="#ffffff"/>
   </g>
 
   <!-- Title & Subtitle -->
-  <text x="174" y="94" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="44" font-weight="800" fill="#ffffff" letter-spacing="-0.5">
-    AyCalls <tspan font-size="22" font-weight="600" fill="#22d3ee">v0.7.0</tspan>
+  <text x="174" y="90" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="46" font-weight="800" fill="#ffffff" letter-spacing="-0.8">
+    AyCalls <tspan font-size="20" font-weight="700" fill="#22d3ee">v0.7.0</tspan>
   </text>
-  <text x="174" y="128" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" fill="#cbd5e1">
-    Ultra-Fast Telegram Group Voice &amp; Video Streaming Engine for Python
+  <text x="174" y="124" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="17" font-weight="500" fill="#e2e8f0">
+    Ultra-Fast Telegram Group &amp; Channel Voice/Video Streaming Engine
   </text>
-  <text x="174" y="153" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13.5" fill="#94a3b8">
-    In-Process PyAV · aiortc ORTC · Kurigram · NumPy DSP · aytube &amp; JioSaavn · Zero C++ ABI Pain
+  <text x="174" y="150" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="13.5" fill="#94a3b8">
+    In-Process PyAV · aiortc ORTC · Kurigram Layer 234 · NumPy Live DSP · aytube &amp; JioSaavn
   </text>
 
-  <!-- Speed Stat Pills -->
-  <g transform="translate(174, 182)">
-    <rect x="0" y="0" width="166" height="42" rx="10" fill="url(#cardBg)" stroke="#22d3ee" stroke-opacity="0.5"/>
-    <text x="14" y="17" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#22d3ee">AUDIO PLAY LATENCY</text>
-    <text x="14" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.4 ms  (117× faster)</text>
+  <!-- Stat Pills -->
+  <g transform="translate(174, 180)">
+    <rect x="0" y="0" width="168" height="44" rx="11" fill="url(#cardBg)" stroke="#22d3ee" stroke-opacity="0.5"/>
+    <text x="14" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#22d3ee" letter-spacing="0.4">COLD PLAY LATENCY</text>
+    <text x="14" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.4 ms  (117× faster)</text>
 
-    <rect x="180" y="0" width="176" height="42" rx="10" fill="url(#cardBg)" stroke="#818cf8" stroke-opacity="0.5"/>
-    <text x="194" y="17" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#818cf8">720p VIDEO+AUDIO</text>
-    <text x="194" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">3.7 ms  (64× faster)</text>
+    <rect x="180" y="0" width="174" height="44" rx="11" fill="url(#cardBg)" stroke="#818cf8" stroke-opacity="0.5"/>
+    <text x="194" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#818cf8" letter-spacing="0.4">720p VIDEO + AUDIO</text>
+    <text x="194" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">3.7 ms  (64× faster)</text>
 
-    <rect x="370" y="0" width="172" height="42" rx="10" fill="url(#cardBg)" stroke="#f472b6" stroke-opacity="0.5"/>
-    <text x="384" y="17" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#f472b6">SKIP / SEEK / SWITCH</text>
-    <text x="384" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.1–1.8 ms  (64–96×)</text>
+    <rect x="366" y="0" width="170" height="44" rx="11" fill="url(#cardBg)" stroke="#f472b6" stroke-opacity="0.5"/>
+    <text x="380" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#f472b6" letter-spacing="0.4">SKIP / SEEK / SWITCH</text>
+    <text x="380" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.1–1.8 ms  (64–96×)</text>
 
-    <rect x="556" y="0" width="154" height="42" rx="10" fill="url(#cardBg)" stroke="#34d399" stroke-opacity="0.5"/>
-    <text x="570" y="17" font-family="system-ui, sans-serif" font-size="10.5" font-weight="700" fill="#34d399">OFFLINE TEST SUITE</text>
-    <text x="570" y="34" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">289 Passed · 0 Err</text>
+    <rect x="548" y="0" width="166" height="44" rx="11" fill="url(#cardBg)" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="562" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#34d399" letter-spacing="0.4">CHANNELS + LIVE DSP</text>
+    <text x="562" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Layer 234 · 8D · Bass</text>
   </g>
 </svg>
