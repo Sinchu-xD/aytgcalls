@@ -89,6 +89,24 @@ def _title_for(media: Any, kind: str | None = None) -> str:
     return "voice message" if label in {"voice", "video_note"} else f"telegram {label}"
 
 
+_DOC_MEDIA_EXTENSIONS = frozenset(
+    {
+        ".mp3", ".m4a", ".aac", ".wav", ".flac", ".ogg", ".oga", ".opus",
+        ".webm", ".mka", ".mp4", ".mkv", ".mov", ".avi", ".ts", ".wma",
+    }
+)
+
+
+def _is_playable_mime(media: Any) -> bool:
+    mime = str(getattr(media, "mime_type", "") or "").lower()
+    if not mime or mime.startswith(("audio/", "video/")) or mime == "application/ogg":
+        return True
+    if mime == "application/octet-stream":
+        file_name = str(getattr(media, "file_name", "") or "").lower()
+        return os.path.splitext(file_name)[1] in _DOC_MEDIA_EXTENSIONS
+    return False
+
+
 class TelegramDownloader:
     """Downloads Telegram media to a temp dir and cleans up after itself."""
 
@@ -116,7 +134,7 @@ class TelegramDownloader:
             raise InvalidAudioSource(f"{type(source).__name__} carries no Telegram media")
 
         mime = str(getattr(media, "mime_type", "") or "")
-        if mime and not mime.startswith(("audio/", "video/")):
+        if not _is_playable_mime(media):
             raise InvalidAudioSource(
                 f"Telegram media has mime type {mime!r}, which is not audio or video."
             )

@@ -19,6 +19,7 @@ from ..config import CallConfig
 from ..exceptions import NotJoined
 from ..logger import get_logger
 from ..media.filters import AudioFilter
+from ..telegram.discovery import resolve_linked_chat as _resolve_linked_chat
 from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo, VideoQuality
 from .group_call import GroupCall
 
@@ -98,6 +99,10 @@ class GroupCallFactory:
             await call.join(chat_id, **join_kwargs)
         return call
 
+    async def resolve_linked_chat(self, chat_id: int | str) -> int:
+        """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
+        return await _resolve_linked_chat(self.client, chat_id)
+
     # -- the one-liner ------------------------------------------------------------------
 
     async def play(
@@ -110,13 +115,20 @@ class GroupCallFactory:
         video_quality: VideoQuality | str = VideoQuality.HD_720p,
         join_as: Any = None,
         auto_start: bool | None = None,
+        linked: bool = False,
     ) -> tuple[AudioSource, bool]:
         """Play (or queue) ``source`` in ``chat_id`` (group, supergroup, or channel).
 
-        Accepts a path, an ``http(s)`` URL, or a Telegram voice/audio message.
+        Accepts a path, an ``http(s)`` URL, a song query, or a Telegram voice/audio/video
+        message. Pass ``linked=True`` (e.g. for ``/chplay``) to resolve ``chat_id``'s
+        linked channel and play there.
 
         :returns: ``(track, started_now)`` — ``started_now`` is ``False`` when it queued.
         """
+        if linked:
+            chat_id = await self.resolve_linked_chat(chat_id)
+            if auto_start is None:
+                auto_start = True
         async with self._lock:
             call = self._calls.get(chat_id) or self.create(chat_id)
         return await call.play(
@@ -291,8 +303,13 @@ class GroupCallFactory:
         quality: VideoQuality | str = VideoQuality.HD_720p,
         join_as: Any = None,
         auto_start: bool | None = None,
+        linked: bool = False,
     ) -> None:
         """Start streaming video in ``chat_id`` (joining first if needed)."""
+        if linked:
+            chat_id = await self.resolve_linked_chat(chat_id)
+            if auto_start is None:
+                auto_start = True
         async with self._lock:
             call = self._calls.get(chat_id) or self.create(chat_id)
         await call.play_video(

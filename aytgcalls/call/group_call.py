@@ -451,6 +451,8 @@ class GroupCall:
         """
         if self._video_track is None:
             raise NotJoined("No video track — construct GroupCall with a video-capable config.")
+        if is_telegram_media(source):
+            source = await self._downloader.resolve(source)
         await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
         await self.player.play_video(source, quality=quality)
         await self._sync_video_state(stopped=False, paused=False)

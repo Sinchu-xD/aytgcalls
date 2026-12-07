@@ -115,6 +115,10 @@ class AyClient:
 
     # -- join / leave -----------------------------------------------------------------------
 
+    async def resolve_linked_chat(self, chat_id: int | str) -> int:
+        """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
+        return await self._require_factory().resolve_linked_chat(chat_id)
+
     async def play(
         self,
         chat_id: int | str,
@@ -125,6 +129,7 @@ class AyClient:
         video_quality: VideoQuality | str = VideoQuality.HD_720p,
         join_as: Any = None,
         auto_start: bool | None = None,
+        linked: bool = False,
     ) -> tuple[Any, bool]:
         """Play (or queue) ``source`` in ``chat_id`` (groups, supergroups, & channels).
 
@@ -132,12 +137,13 @@ class AyClient:
         Telegram media resolution, and returns immediately.
 
         :param chat_id: target group / supergroup / channel.
-        :param source: local path, URL, Telegram message, or :class:`~aytgcalls.AudioSource`.
+        :param source: local path, song query, URL, Telegram message, or :class:`~aytgcalls.AudioSource`.
         :param force: if ``True``, jump the queue and start now.
         :param video: if ``True``, stream both audio and video together.
         :param video_quality: resolution/fps preset (``VideoQuality`` or ``"720p"``, ``"1080p"``, ...).
         :param join_as: optional peer to join as (``"channel"`` to stream as a Channel, ``@username``, or ``"self"``).
         :param auto_start: automatically start a VC / channel live stream if none is active.
+        :param linked: if ``True``, resolve ``chat_id``'s linked channel and play there.
         :returns: ``(track, started_now)`` — ``started_now`` is ``False`` when queued.
         """
         return await self._require_factory().play(
@@ -148,6 +154,7 @@ class AyClient:
             video_quality=video_quality,
             join_as=join_as,
             auto_start=auto_start,
+            linked=linked,
         )
 
     #: Alias for :meth:`play` — kept for backward compat with ``/add`` commands.
@@ -261,10 +268,16 @@ class AyClient:
         quality: VideoQuality | str = VideoQuality.HD_720p,
         join_as: Any = None,
         auto_start: bool | None = None,
+        linked: bool = False,
     ) -> None:
         """Start streaming ``source`` as video (or cover image) in ``chat_id``."""
         await self._require_factory().play_video(
-            chat_id, source, quality=quality, join_as=join_as, auto_start=auto_start
+            chat_id,
+            source,
+            quality=quality,
+            join_as=join_as,
+            auto_start=auto_start,
+            linked=linked,
         )
 
     async def pause_video(self, chat_id: int | str) -> None:

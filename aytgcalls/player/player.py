@@ -25,6 +25,7 @@ from __future__ import annotations
 import asyncio
 import collections
 import contextlib
+import os
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace as dataclass_replace
@@ -41,7 +42,7 @@ from ..media.filters import AudioFilter, AudioFilterProcessor
 from ..media.http import create_shared_http_session
 from ..media.metadata import MediaInfo, probe_media_info
 from ..media.saavn import is_saavn_source, resolve_saavn
-from ..media.source import validate_source
+from ..media.source import SUPPORTED_HINT_EXTENSIONS, validate_source
 from ..media.video_ffmpeg import FFmpegVideoProcess
 from ..media.volume import apply_gain, percent_to_gain
 from ..media.youtube import (
@@ -248,6 +249,19 @@ class Player:
                 )
             logger.info("Resolved via aytube search: %s", resolved_yt.display_name)
             return resolved_yt
+
+        if isinstance(source, str) and _is_plain_song_query(source):
+            resolved_plain = await search_aytube(f"yt:{source}", cache_ttl=ttl)
+            if resolved_plain is not None:
+                logger.info("Resolved song query via aytube: %s", resolved_plain.display_name)
+                return resolved_plain
+            resolved_saavn = await resolve_saavn(f"saavn:{source}", cache_ttl=ttl)
+            if resolved_saavn is not None:
+                logger.info("Resolved song query via JioSaavn: %s", resolved_saavn.display_name)
+                return resolved_saavn
+            raise MediaSourceError(
+                f"Could not resolve song query {source!r} (no stream found on YouTube/JioSaavn)."
+            )
 
         track = validate_source(source)
         if track.kind is SourceKind.URL and is_saavn_source(track.uri):
@@ -513,6 +527,11 @@ class Player:
             resolved = await search_aytube(source, audio_only=False, cache_ttl=ttl)
             if resolved is None:
                 raise MediaSourceError(f"Could not resolve YouTube video query: {source!r}")
+            return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
+        if isinstance(source, str) and _is_plain_song_query(source):
+            resolved = await search_aytube(f"yt:{source}", audio_only=False, cache_ttl=ttl)
+            if resolved is None:
+                raise MediaSourceError(f"Could not resolve video query: {source!r}")
             return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         track = validate_source(source)
         if track.kind is SourceKind.URL and is_ytdlp_url(track.uri):
@@ -802,6 +821,25 @@ class Player:
 
     async def __aexit__(self, *exc_info: object) -> None:
         await self.close()
+
+
+_PATH_EXTENSIONS = SUPPORTED_HINT_EXTENSIONS | frozenset(
+    {".mp4", ".mkv", ".webm", ".mov", ".avi", ".jpg", ".jpeg", ".png", ".webp", ".pcm", ".raw"}
+)
+
+
+def _is_plain_song_query(source: str) -> bool:
+    """Return True when ``source`` looks like a free-text song/video search query."""
+    text = source.strip()
+    if not text or "://" in text or os.path.exists(text):
+        return False
+    if text.startswith((".", "~")) or "/" in text or "\\" in text or "\x00" in text:
+        return False
+    if len(text) >= 2 and text[1] == ":" and text[0].isalpha():
+        return False
+    if os.path.splitext(text)[1].lower() in _PATH_EXTENSIONS:
+        return False
+    return True
 
 
 def _log_task_exception(task: asyncio.Task[Any]) -> None:

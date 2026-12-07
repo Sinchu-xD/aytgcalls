@@ -100,6 +100,10 @@ def __getattr__(name: str) -> object:
         from .player.queue import TrackQueue
 
         return TrackQueue
+    if name == "resolve_linked_chat":
+        from .telegram.discovery import resolve_linked_chat
+
+        return resolve_linked_chat
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -129,6 +133,7 @@ __all__ = [
     "AyClient",
     "Player",
     "TrackQueue",
+    "resolve_linked_chat",
     # config
     "CallConfig",
     "TelegramCredentials",

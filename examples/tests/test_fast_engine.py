@@ -373,4 +373,83 @@ async def test_player_resolves_saavn_and_yt_error_clarity(monkeypatch: pytest.Mo
 
     with pytest.raises(MediaSourceError, match="Could not resolve YouTube query"):
         await player._resolve_source("yt:SomeMissingQuery")  # noqa: SLF001
+
+    # Plain song name queries (no yt:/saavn: prefix) try YouTube then fall back to Saavn.
+    plain_resolved = await player._resolve_source("Kesariya")  # noqa: SLF001
+    assert plain_resolved.title == "Kesariya"
+    assert plain_resolved.uri == "https://cdn.example/kesariya.mp3"
+
+    # Explicit file paths still raise InvalidAudioSource instead of searching online.
+    from aytgcalls.exceptions import InvalidAudioSource
+
+    with pytest.raises(InvalidAudioSource):
+        await player._resolve_source("/nope/missing.mp3")  # noqa: SLF001
     await player.close()
+
+
+async def test_resolve_linked_chat_and_factory_linked(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from pyrogram import raw
+
+    from aytgcalls import AyFac, GroupCallNotFound, resolve_linked_chat
+
+    class FakeClient:
+        def __init__(self, linked_chat_id: int | None) -> None:
+            self.linked_chat_id = linked_chat_id
+
+        async def resolve_peer(self, chat_id: int | str) -> raw.types.InputPeerChannel:
+            return raw.types.InputPeerChannel(channel_id=1001, access_hash=555)
+
+        async def invoke(self, request: object) -> object:
+            return SimpleNamespace(
+                full_chat=SimpleNamespace(linked_chat_id=self.linked_chat_id)
+            )
+
+    resolved_id = await resolve_linked_chat(FakeClient(222333444), -1001001)  # type: ignore[arg-type]
+    assert resolved_id == -100222333444
+
+    with pytest.raises(GroupCallNotFound, match="no linked channel"):
+        await resolve_linked_chat(FakeClient(None), -1001001)  # type: ignore[arg-type]
+
+    # Factory.play(..., linked=True) targets the resolved linked channel and defaults auto_start=True.
+    fac = AyFac(FakeClient(987654321))  # type: ignore[arg-type]
+    captured: dict[str, object] = {}
+
+    class FakeCall:
+        async def play(self, source: object, **kwargs: object) -> tuple[AudioSource, bool]:
+            captured["source"] = source
+            captured.update(kwargs)
+            return AudioSource(uri="https://cdn.example/a.mp3", kind=SourceKind.URL, title="A"), True
+
+    monkeypatch.setattr(fac, "create", lambda cid: FakeCall())  # type: ignore[arg-type, return-value]
+    track, started = await fac.play(-1001001, "Kesariya", linked=True)
+    assert started is True
+    assert track.title == "A"
+    assert captured["chat_id"] == -100987654321
+    assert captured["auto_start"] is True
+
+
+async def test_telegram_downloader_accepts_ogg_and_octet_stream_media(tmp_path: Path) -> None:
+    from types import SimpleNamespace
+
+    from aytgcalls.media.telegram import TelegramDownloader
+
+    sample = tmp_path / "song.mp3"
+    sample.write_bytes(b"ID3" + b"\x00" * 64)
+
+    class FakeClient:
+        async def download_media(self, media: object, *, file_name: str, in_memory: bool = False) -> str:
+            return str(sample)
+
+    downloader = TelegramDownloader(FakeClient(), directory=str(tmp_path))  # type: ignore[arg-type]
+    doc_msg = SimpleNamespace(
+        document=SimpleNamespace(
+            file_id="doc123",
+            mime_type="application/octet-stream",
+            file_name="track.mp3",
+        )
+    )
+    track = await downloader.resolve(doc_msg)
+    assert track.uri == str(sample)
+    assert track.title == "track.mp3"

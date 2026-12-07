@@ -19,7 +19,12 @@ if TYPE_CHECKING:
 
 logger = get_logger("telegram.discovery")
 
-__all__ = ["DiscoveredCall", "discover_group_call", "resolve_join_as_peer"]
+__all__ = [
+    "DiscoveredCall",
+    "discover_group_call",
+    "resolve_join_as_peer",
+    "resolve_linked_chat",
+]
 
 
 @dataclass
@@ -56,6 +61,63 @@ async def resolve_join_as_peer(client: Client, target_peer: Any, join_as: Any) -
     if isinstance(join_as, (str, int)):
         return await client.resolve_peer(join_as)
     return join_as
+
+
+def _to_bot_api_channel_id(raw_id: int) -> int:
+    """Convert an MTProto bare channel ID to a full ``-100...`` chat ID."""
+    return raw_id if raw_id < 0 else int(f"-100{raw_id}")
+
+
+async def resolve_linked_chat(client: Client, chat_id: int | str) -> int:
+    """Resolve the linked channel (or linked discussion group) ID for ``chat_id``.
+
+    For a supergroup with a linked channel, returns the channel's ``-100...`` chat ID so
+    commands like ``/chplay`` in a group can immediately play in its linked channel.
+
+    :raises NotInGroup: ``chat_id`` cannot be resolved by this client.
+    :raises GroupCallNotFound: ``chat_id`` has no linked channel or discussion group.
+    """
+    pyrogram = import_pyrogram()
+    raw, errors = pyrogram.raw, pyrogram.errors
+
+    try:
+        peer = await client.resolve_peer(chat_id)
+    except errors.RPCError as exc:
+        raise NotInGroup(
+            f"Could not resolve chat {chat_id!r}. Telegram said: {exc}"
+        ) from exc
+
+    if isinstance(peer, raw.types.InputPeerChannel):
+        try:
+            full = await client.invoke(
+                raw.functions.channels.GetFullChannel(
+                    channel=raw.types.InputChannel(
+                        channel_id=peer.channel_id, access_hash=peer.access_hash
+                    )
+                )
+            )
+            linked_id = getattr(getattr(full, "full_chat", None), "linked_chat_id", None)
+            if linked_id:
+                return _to_bot_api_channel_id(int(linked_id))
+        except errors.RPCError as exc:
+            raise TelegramCallError(
+                f"Fetching linked chat for {chat_id!r} failed", rpc_error=exc
+            ) from exc
+
+    get_chat = getattr(client, "get_chat", None)
+    if callable(get_chat):
+        try:
+            chat = await get_chat(chat_id)
+            linked = getattr(chat, "linked_chat", None)
+            linked_obj_id = getattr(linked, "id", None)
+            if linked_obj_id is not None:
+                return int(linked_obj_id)
+        except Exception:
+            pass
+
+    raise GroupCallNotFound(
+        f"Chat {chat_id!r} has no linked channel or discussion group."
+    )
 
 
 async def discover_group_call(
