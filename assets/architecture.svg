@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 200" width="920" height="200" role="img" aria-label="AyCalls Engine Architecture">
+  <defs>
+    <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="pipeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f472b6"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="2" y="2" width="916" height="196" rx="18" fill="url(#archBg)" stroke="#1e293b" stroke-width="1.5"/>
+  <text x="24" y="32" font-family="system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" fill="#e2e8f0">
+    ⚙️ Streaming Pipeline Architecture
+  </text>
+  <text x="720" y="32" font-family="ui-monospace, monospace" font-size="11.5" fill="#22d3ee">48kHz Opus · 20ms · H.264</text>
+
+  <!-- Top Signaling Track -->
+  <g transform="translate(24, 52)">
+    <rect x="0" y="0" width="190" height="52" rx="11" fill="#0f172a" stroke="#38bdf8" stroke-opacity="0.5"/>
+    <text x="14" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#38bdf8">1. Group / Channel</text>
+    <text x="14" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Kurigram Layer 234</text>
+
+    <path d="M192 26 H226" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3"/>
+    <polygon points="224,21 232,26 224,31" fill="#38bdf8"/>
+
+    <rect x="234" y="0" width="210" height="52" rx="11" fill="#0f172a" stroke="#818cf8" stroke-opacity="0.5"/>
+    <text x="248" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#818cf8">2. Parallel Prepare</text>
+    <text x="248" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">ICE Gather + Cached DTLS</text>
+
+    <path d="M446 26 H480" stroke="#818cf8" stroke-width="2" stroke-dasharray="4 3"/>
+    <polygon points="478,21 486,26 478,31" fill="#818cf8"/>
+
+    <rect x="488" y="0" width="186" height="52" rx="11" fill="#0f172a" stroke="#a855f7" stroke-opacity="0.5"/>
+    <text x="502" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#c084fc">3. JoinGroupCall</text>
+    <text x="502" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Pinned SSRC + PT 111/102</text>
+
+    <path d="M676 26 H710" stroke="#c084fc" stroke-width="2" stroke-dasharray="4 3"/>
+    <polygon points="708,21 716,26 708,31" fill="#c084fc"/>
+
+    <rect x="718" y="0" width="154" height="52" rx="11" fill="#0f172a" stroke="#34d399" stroke-opacity="0.6"/>
+    <text x="734" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#34d399">Telegram SFU</text>
+    <text x="734" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">Live Voice &amp; Video</text>
+  </g>
+
+  <!-- Bottom Media Track -->
+  <g transform="translate(24, 122)">
+    <rect x="0" y="0" width="190" height="52" rx="11" fill="#0f172a" stroke="#34d399" stroke-opacity="0.5"/>
+    <text x="14" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#34d399">Source Resolver</text>
+    <text x="14" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">File · URL · yt: · saavn:</text>
+
+    <path d="M192 26 H226" stroke="#34d399" stroke-width="2"/>
+    <polygon points="224,21 232,26 224,31" fill="#34d399"/>
+
+    <rect x="234" y="0" width="210" height="52" rx="11" fill="#0f172a" stroke="#22d3ee" stroke-opacity="0.5"/>
+    <text x="248" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#22d3ee">In-Process PyAV</text>
+    <text x="248" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">PCM s16le + yuv420p Frames</text>
+
+    <path d="M446 26 H480" stroke="#22d3ee" stroke-width="2"/>
+    <polygon points="478,21 486,26 478,31" fill="#22d3ee"/>
+
+    <rect x="488" y="0" width="186" height="52" rx="11" fill="#0f172a" stroke="#f472b6" stroke-opacity="0.5"/>
+    <text x="502" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#f472b6">NumPy DSP + Ring</text>
+    <text x="502" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">8D · Bass · Gain · Buffer</text>
+
+    <path d="M676 26 H710" stroke="#f472b6" stroke-width="2"/>
+    <polygon points="708,21 716,26 708,31" fill="#f472b6"/>
+
+    <rect x="718" y="0" width="154" height="52" rx="11" fill="#0f172a" stroke="#ec4899" stroke-opacity="0.6"/>
+    <text x="734" y="22" font-family="system-ui, sans-serif" font-size="12" font-weight="700" fill="#f472b6">aiortc ORTC</text>
+    <text x="734" y="39" font-family="system-ui, sans-serif" font-size="11" fill="#94a3b8">DTLS-SRTP + RTP</text>
+  </g>
+
+  <!-- Vertical Link from aiortc ORTC to Telegram SFU -->
+  <path d="M819 122 V108" stroke="url(#pipeGrad)" stroke-width="2.5"/>
+  <polygon points="814,111 819,103 824,111" fill="#34d399"/>
+</svg>
