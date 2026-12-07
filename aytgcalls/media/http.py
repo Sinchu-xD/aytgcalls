@@ -15,6 +15,7 @@ track is never held in memory.
 from __future__ import annotations
 
 import asyncio
+import socket
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
@@ -41,7 +42,9 @@ def create_shared_http_session(
     """Build a pooled :class:`aiohttp.ClientSession` for reuse across streams & probes."""
     import aiohttp
 
-    connector = aiohttp.TCPConnector(limit=limit, ttl_dns_cache=ttl_dns_cache)
+    connector = aiohttp.TCPConnector(
+        limit=limit, ttl_dns_cache=ttl_dns_cache, family=socket.AF_INET
+    )
     timeout = aiohttp.ClientTimeout(connect=connect_timeout, sock_read=read_timeout, total=None)
     return aiohttp.ClientSession(connector=connector, timeout=timeout)
 
@@ -84,7 +87,8 @@ class HttpStreamReader:
             timeout = aiohttp.ClientTimeout(
                 connect=self.connect_timeout, sock_read=self.read_timeout, total=None
             )
-            self._session = aiohttp.ClientSession(timeout=timeout)
+            connector = aiohttp.TCPConnector(family=socket.AF_INET)
+            self._session = aiohttp.ClientSession(connector=connector, timeout=timeout)
             self._owns_session = True
         return self._session
 
@@ -117,6 +121,12 @@ class HttpStreamReader:
                 async with session.get(
                     self.url, headers=headers, allow_redirects=True
                 ) as response:
+                    if response.status == 403 and "googlevideo.com" in self.url and attempt == 0:
+                        attempt += 1
+                        self.retries_used = attempt
+                        logger.debug("googlevideo returned 403; waiting 4.2s for URL activation")
+                        await asyncio.sleep(4.2)
+                        continue
                     if response.status >= 400:
                         raise MediaSourceError(
                             f"HTTP {response.status} {response.reason} for {self.url}"

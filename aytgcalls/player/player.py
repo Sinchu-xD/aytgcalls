@@ -563,7 +563,7 @@ class Player:
         if track.kind is SourceKind.URL and is_ytdlp_url(track.uri):
             resolved = await resolve_aytube(track.uri, audio_only=False, cache_ttl=ttl)
             if resolved is None:
-                resolved = await resolve_url(track.uri, cache_ttl=ttl)
+                resolved = await resolve_url(track.uri, audio_only=False, cache_ttl=ttl)
             if resolved is not None:
                 return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         return dataclass_replace(track, start_at=start_at) if start_at > 0 else track
@@ -780,6 +780,7 @@ class Player:
         return True
 
     async def _start_decoder(self, source: AudioSource) -> FFmpegProcess | PyAVDecoder:
+        use_python_http = self.config.fetch_urls_with_python
         if self._can_use_pyav(source):
             decoder = PyAVDecoder(
                 source,
@@ -793,15 +794,17 @@ class Player:
                 raise
             except Exception as exc:
                 logger.debug("PyAV decoder fallback to ffmpeg for %s: %s", source.display_name, exc)
+                if source.kind is SourceKind.URL:
+                    use_python_http = True
 
         binary = self.config.resolve_ffmpeg()
         process = FFmpegProcess(
             source,
             binary=binary,
             chunk_size=BYTES_PER_FRAME,
-            http_fetch=self.config.fetch_urls_with_python,
+            http_fetch=use_python_http,
             http_headers=self.config.http_headers,
-            http_session=self._get_http_session() if self.config.fetch_urls_with_python else None,
+            http_session=self._get_http_session() if use_python_http else None,
         )
         await process.start()
         return process
