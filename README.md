@@ -7,6 +7,7 @@
 <br/><br/>
 
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/v/aytgcalls?style=for-the-badge&logo=pypi&logoColor=white&color=0ea5e9" alt="PyPI"/></a>
+<a href="https://pepy.tech/projects/aytgcalls"><img src="https://img.shields.io/pepy/dt/aytgcalls?style=for-the-badge&logo=pypi&logoColor=white&label=Total%20Downloads&color=ec4899" alt="Total Downloads"/></a>
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/pyversions/aytgcalls?style=for-the-badge&logo=python&logoColor=white&color=6366f1" alt="Python"/></a>
 <a href="examples/tests/"><img src="https://img.shields.io/badge/tests-289%20passed-10b981?style=for-the-badge&logo=pytest&logoColor=white" alt="289 Tests Passed"/></a>
 <a href="#telegram-layer-234--channels"><img src="https://img.shields.io/badge/Telegram%20MTProto-Layer%20234-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Layer 234"/></a>
