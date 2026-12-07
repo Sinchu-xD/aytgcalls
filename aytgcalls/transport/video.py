@@ -12,25 +12,23 @@ import collections
 import time
 from collections.abc import Awaitable, Callable
 from fractions import Fraction
-from typing import TYPE_CHECKING
 
+import av
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
+from av import CodecContext, VideoFrame
 
 from ..logger import get_logger
 from ..types import CallStats
 
-if TYPE_CHECKING:
-    from av import CodecContext, VideoFrame
-
 logger = get_logger("transport.video")
 
-__all__ = ["H264StreamTrack", "VideoFrameProvider"]
+__all__ = ["H264StreamTrack", "VideoFrameProvider", "RawVideoFrameProvider"]
 
 #: ``async () -> bytes | None`` returning raw Annex-B H.264 NAL units.
 VideoFrameProvider = Callable[[], Awaitable[bytes | None]]
+#: ``async () -> VideoFrame | None`` returning pre-decoded yuv420p frames.
+RawVideoFrameProvider = Callable[[], Awaitable[VideoFrame | None]]
 
-#: Target video pacing: 30 fps.
-_FRAME_INTERVAL = Fraction(1, 30)
 #: H.264 encoder time-base (90 kHz).
 _TIME_BASE = Fraction(1, 90000)
 
@@ -55,18 +53,21 @@ class H264StreamTrack(MediaStreamTrack):
     ) -> None:
         super().__init__()
         self._provider = provider
+        self._frame_provider: RawVideoFrameProvider | None = None
         self._stats = stats if stats is not None else CallStats()
         self._width = width
         self._height = height
-        self._fps = fps
+        self._fps = max(1, fps)
+        self._frame_interval = 1.0 / self._fps
 
         self._pts = 0
-        self._pts_step = 90000 // fps
+        self._pts_step = 90000 // self._fps
         self._deadline: float | None = None
+        self._paused = False
         self._closed = False
 
-        # Decoder context (lazily created on first frame).
-        self._codec_ctx: "CodecContext | None" = None
+        # Decoder context (lazily created on first NALU frame).
+        self._codec_ctx: CodecContext | None = None
         self._frame_queue: collections.deque[VideoFrame] = collections.deque()
 
     # -- wiring -------------------------------------------------------------------
@@ -74,7 +75,32 @@ class H264StreamTrack(MediaStreamTrack):
     def set_provider(self, provider: VideoFrameProvider | None) -> None:
         """Swap the NAL-unit source (used when the player starts/stops)."""
         self._provider = provider
+        if provider is not None:
+            self._frame_provider = None
         self._frame_queue.clear()
+
+    def set_frame_provider(self, provider: RawVideoFrameProvider | None) -> None:
+        """Swap the direct ``VideoFrame`` source (zero-copy PyAV fast path)."""
+        self._frame_provider = provider
+        if provider is not None:
+            self._provider = None
+        self._frame_queue.clear()
+
+    def set_fps(self, fps: int) -> None:
+        fps = max(1, min(60, int(fps)))
+        self._fps = fps
+        self._frame_interval = 1.0 / fps
+        self._pts_step = 90000 // fps
+
+    def pause(self) -> None:
+        self._paused = True
+
+    def resume(self) -> None:
+        self._paused = False
+
+    @property
+    def is_paused(self) -> bool:
+        return self._paused
 
     @property
     def stats(self) -> CallStats:
@@ -86,7 +112,7 @@ class H264StreamTrack(MediaStreamTrack):
         now = time.monotonic()
         if self._deadline is None:
             self._deadline = now
-        self._deadline += float(_FRAME_INTERVAL)
+        self._deadline += self._frame_interval
         delay = self._deadline - now
         if delay > 0:
             await asyncio.sleep(delay)
@@ -100,12 +126,11 @@ class H264StreamTrack(MediaStreamTrack):
         if self._codec_ctx is not None:
             return
         try:
-            import av
             self._codec_ctx = av.CodecContext.create("h264", "r")
         except Exception as exc:
             raise RuntimeError(f"Cannot create H.264 decoder: {exc}") from exc
 
-    def _decode_nalus(self, data: bytes) -> list["VideoFrame"]:
+    def _decode_nalus(self, data: bytes) -> list[VideoFrame]:
         """Feed raw Annex-B NAL units through the decoder and return VideoFrames."""
         if not data:
             return []
@@ -132,11 +157,29 @@ class H264StreamTrack(MediaStreamTrack):
 
     # -- MediaStreamTrack ---------------------------------------------------------
 
-    async def recv(self) -> "VideoFrame":
+    async def recv(self) -> VideoFrame:
         if self._closed or self.readyState != "live":
             raise MediaStreamError("Video track is not live")
 
         await self._pace()
+
+        if self._paused:
+            self._stats.frames_silence += 1
+            return self._black_frame()
+
+        if self._frame_provider is not None:
+            try:
+                frame = await self._frame_provider()
+                if frame is not None:
+                    frame.pts = self._pts
+                    frame.time_base = _TIME_BASE
+                    self._pts += self._pts_step
+                    self._stats.frames_encoded += 1
+                    return frame
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Direct VideoFrame provider raised; emitting black frame")
 
         if not self._frame_queue and self._provider is not None:
             try:
@@ -161,9 +204,7 @@ class H264StreamTrack(MediaStreamTrack):
         self._stats.frames_silence += 1
         return self._black_frame()
 
-    def _black_frame(self) -> "VideoFrame":
-        from av import VideoFrame
-
+    def _black_frame(self) -> VideoFrame:
         frame = VideoFrame(width=self._width, height=self._height, format="yuv420p")
         frame.pts = self._pts
         frame.time_base = _TIME_BASE
@@ -173,6 +214,7 @@ class H264StreamTrack(MediaStreamTrack):
     def stop(self) -> None:
         self._closed = True
         self._provider = None
+        self._frame_provider = None
         self._codec_ctx = None
         self._frame_queue.clear()
         super().stop()

@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import array
 import sys
+from typing import Any
 
 from ..logger import get_logger
 
@@ -21,10 +22,21 @@ MAX_VOLUME_PERCENT = 200
 _INT16_MIN = -32768
 _INT16_MAX = 32767
 
-try:
-    import numpy as _np
-except ImportError:
-    _np = None  # type: ignore[assignment]
+_np: Any = None
+_np_checked = False
+
+
+def _get_np() -> Any:
+    global _np, _np_checked
+    if not _np_checked:
+        _np_checked = True
+        try:
+            import numpy as np
+
+            _np = np
+        except ImportError:
+            _np = None
+    return _np
 
 
 def percent_to_gain(percent: float) -> float:
@@ -46,9 +58,10 @@ def apply_gain(pcm: bytes, gain: float) -> bytes:
         # Never split a sample: leave the stray byte untouched.
         return apply_gain(pcm[:-1], gain) + pcm[-1:]
 
-    if _np is not None:
-        samples = _np.frombuffer(pcm, dtype="<i2").astype(_np.float32) * gain
-        _np.clip(samples, _INT16_MIN, _INT16_MAX, out=samples)
+    np = _get_np()
+    if np is not None:
+        samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) * gain
+        np.clip(samples, _INT16_MIN, _INT16_MAX, out=samples)
         return samples.astype("<i2").tobytes()
 
     samples = array.array("h")

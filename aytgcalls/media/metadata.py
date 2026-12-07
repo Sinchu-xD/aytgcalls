@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import os
 from dataclasses import dataclass
+from typing import Any
 
 from ..logger import get_logger
 from ..types import AudioSource, SourceKind
@@ -117,15 +118,23 @@ def _probe_container(target: str, timeout: float) -> tuple[float | None, str | N
     return None, None
 
 
-async def _probe_http(url: str, timeout: float) -> tuple[int | None, bool]:
+async def _probe_http(
+    url: str, timeout: float, *, session: Any = None
+) -> tuple[int | None, bool]:
     """Return ``(content_length, accepts_ranges)`` using a HEAD, falling back to a 1-byte GET."""
     try:
         import aiohttp
 
         client_timeout = aiohttp.ClientTimeout(total=timeout)
-        async with aiohttp.ClientSession(timeout=client_timeout) as session:
+        owns_session = session is None or getattr(session, "closed", True)
+        active_session = (
+            aiohttp.ClientSession(timeout=client_timeout) if owns_session else session
+        )
+        try:
             try:
-                async with session.head(url, allow_redirects=True) as response:
+                async with active_session.head(
+                    url, allow_redirects=True, timeout=client_timeout
+                ) as response:
                     length = response.content_length
                     ranges = response.headers.get("Accept-Ranges", "").lower()
                     if length:
@@ -133,20 +142,28 @@ async def _probe_http(url: str, timeout: float) -> tuple[int | None, bool]:
             except aiohttp.ClientError as exc:
                 logger.debug("HEAD failed for %s: %s", url, exc)
             # Some servers reject HEAD; a Range GET tells us both things at once.
-            async with session.get(
-                url, headers={"Range": "bytes=0-0"}, allow_redirects=True
+            async with active_session.get(
+                url,
+                headers={"Range": "bytes=0-0"},
+                allow_redirects=True,
+                timeout=client_timeout,
             ) as response:
                 if response.status == 206:
                     content_range = response.headers.get("Content-Range", "")
                     total = content_range.rsplit("/", 1)[-1]
                     return (int(total) if total.isdigit() else None), True
                 return response.content_length, False
+        finally:
+            if owns_session:
+                await active_session.close()
     except Exception as exc:
         logger.debug("range probe failed for %s: %s", url, exc)
     return None, False
 
 
-async def probe_media_info(source: AudioSource, *, timeout: float = 8.0) -> MediaInfo:
+async def probe_media_info(
+    source: AudioSource, *, timeout: float = 8.0, session: Any = None
+) -> MediaInfo:
     """Best-effort metadata. Never raises — unknown values come back as ``None``/``False``."""
     if source.kind is SourceKind.FILE:
         duration, fmt, size = await asyncio.to_thread(_probe_file_blocking, source.uri, timeout)
@@ -157,7 +174,7 @@ async def probe_media_info(source: AudioSource, *, timeout: float = 8.0) -> Medi
         container_task = asyncio.create_task(
             asyncio.to_thread(_probe_container, source.uri, timeout)
         )
-        http_task = asyncio.create_task(_probe_http(source.uri, timeout))
+        http_task = asyncio.create_task(_probe_http(source.uri, timeout, session=session))
         (duration, fmt), (size, ranges) = await asyncio.gather(container_task, http_task)
         info = MediaInfo(duration=duration, size=size, accepts_ranges=ranges, format=fmt)
         logger.debug(

@@ -18,7 +18,8 @@ from typing import TYPE_CHECKING, Any
 from ..config import CallConfig
 from ..exceptions import NotJoined
 from ..logger import get_logger
-from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo
+from ..media.filters import AudioFilter
+from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo, VideoQuality
 from .group_call import GroupCall
 
 if TYPE_CHECKING:
@@ -100,9 +101,17 @@ class GroupCallFactory:
     # -- the one-liner ------------------------------------------------------------------
 
     async def play(
-        self, chat_id: int | str, source: Any, *, force: bool = False
+        self,
+        chat_id: int | str,
+        source: Any,
+        *,
+        force: bool = False,
+        video: bool = False,
+        video_quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> tuple[AudioSource, bool]:
-        """Play (or queue) ``source`` in ``chat_id`` — joining first if needed.
+        """Play (or queue) ``source`` in ``chat_id`` (group, supergroup, or channel).
 
         Accepts a path, an ``http(s)`` URL, or a Telegram voice/audio message.
 
@@ -110,7 +119,15 @@ class GroupCallFactory:
         """
         async with self._lock:
             call = self._calls.get(chat_id) or self.create(chat_id)
-        return await call.play(source, chat_id=chat_id, force=force)
+        return await call.play(
+            source,
+            chat_id=chat_id,
+            force=force,
+            video=video,
+            video_quality=video_quality,
+            join_as=join_as,
+            auto_start=auto_start,
+        )
 
     # -- per-chat controls, mirrored so a bot never touches the call object -------------
 
@@ -188,8 +205,63 @@ class GroupCallFactory:
         return await self._require(chat_id).get_participants(limit=limit)
 
     async def set_title(self, chat_id: int | str, title: str) -> None:
-        """Rename the voice chat for ``chat_id``."""
+        """Rename the voice chat / channel live stream for ``chat_id``."""
         await self._require(chat_id).set_title(title)
+
+    async def raise_hand(self, chat_id: int | str, raised: bool = True) -> None:
+        """Raise or lower hand in ``chat_id``."""
+        await self._require(chat_id).raise_hand(raised)
+
+    async def send_call_message(
+        self,
+        chat_id: int | str,
+        text: str,
+        *,
+        send_as: Any = None,
+        allow_paid_stars: int | None = None,
+    ) -> Any:
+        """Send a live chat message inside ``chat_id``'s VC / channel live stream."""
+        return await self._require(chat_id).send_call_message(
+            text, send_as=send_as, allow_paid_stars=allow_paid_stars
+        )
+
+    async def export_invite(self, chat_id: int | str, *, can_self_unmute: bool = False) -> str:
+        """Export an invite link for ``chat_id``'s call."""
+        return await self._require(chat_id).export_invite(can_self_unmute=can_self_unmute)
+
+    async def toggle_recording(
+        self,
+        chat_id: int | str,
+        *,
+        start: bool = True,
+        video: bool = False,
+        title: str | None = None,
+    ) -> Any:
+        """Start or stop Telegram server-side recording in ``chat_id``."""
+        return await self._require(chat_id).toggle_recording(
+            start=start, video=video, title=title
+        )
+
+    async def toggle_settings(
+        self,
+        chat_id: int | str,
+        *,
+        join_muted: bool | None = None,
+        messages_enabled: bool | None = None,
+        reset_invite_hash: bool | None = None,
+    ) -> Any:
+        """Toggle VC / channel live stream settings in ``chat_id``."""
+        return await self._require(chat_id).toggle_settings(
+            join_muted=join_muted,
+            messages_enabled=messages_enabled,
+            reset_invite_hash=reset_invite_hash,
+        )
+
+    async def discard_call(self, chat_id: int | str) -> None:
+        """End/discard the voice chat or channel live stream for everyone in ``chat_id``."""
+        call = self._calls.pop(chat_id, None)
+        if call is not None:
+            await call.discard_call()
 
     async def stop(self, chat_id: int | str) -> bool:
         """Stop playback and leave that chat. ``False`` if we were not there."""
@@ -211,13 +283,43 @@ class GroupCallFactory:
             await asyncio.gather(*(call.leave() for call in calls), return_exceptions=True)
         logger.info("Left %d call(s)", len(calls))
 
-    async def play_video(self, chat_id: int | str, source: Any) -> None:
+    async def play_video(
+        self,
+        chat_id: int | str,
+        source: Any,
+        *,
+        quality: VideoQuality | str = VideoQuality.HD_720p,
+    ) -> None:
         """Start streaming video in ``chat_id``."""
-        await self._require(chat_id).play_video(source)
+        await self._require(chat_id).play_video(source, quality=quality)
+
+    async def pause_video(self, chat_id: int | str) -> None:
+        """Pause outgoing video frames in ``chat_id``."""
+        await self._require(chat_id).pause_video()
+
+    async def resume_video(self, chat_id: int | str) -> None:
+        """Resume paused video in ``chat_id``."""
+        await self._require(chat_id).resume_video()
 
     async def stop_video(self, chat_id: int | str) -> None:
         """Stop video in ``chat_id`` (audio continues)."""
         await self._require(chat_id).stop_video()
+
+    def is_playing_video(self, chat_id: int | str) -> bool:
+        """Whether video is currently streaming in ``chat_id``."""
+        call = self._calls.get(chat_id)
+        return call.is_playing_video if call is not None and call.is_connected else False
+
+    async def set_filter(
+        self, chat_id: int | str, audio_filter: AudioFilter | str | None
+    ) -> AudioFilter:
+        """Apply a real-time DSP filter in ``chat_id``."""
+        return await self._require(chat_id).set_filter(audio_filter)
+
+    def audio_filter(self, chat_id: int | str) -> AudioFilter:
+        """Active DSP filter for ``chat_id``."""
+        call = self._calls.get(chat_id)
+        return call.audio_filter if call is not None else AudioFilter.NONE
 
     async def stop_playback(self, chat_id: int | str) -> None:
         """Stop audio in ``chat_id`` but stay in the call."""

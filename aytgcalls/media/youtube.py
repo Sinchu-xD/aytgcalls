@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 from ..exceptions import MediaSourceError
 from ..types import AudioSource, SourceKind
+from .cache import get_resolution_cache
 
 logger = logging.getLogger("media.youtube")
 
@@ -108,8 +109,15 @@ def is_youtube_query(source: str) -> bool:
     return lower.startswith("yt:") or lower.startswith("youtube:")
 
 
-async def resolve_aytube(url: str, *, audio_only: bool = True) -> AudioSource | None:
-    """Extract a direct stream using the aytube package."""
+async def resolve_aytube(
+    url: str, *, audio_only: bool = True, cache_ttl: float | None = None
+) -> AudioSource | None:
+    """Extract a direct stream using the aytube package (with TTL cache)."""
+    cache_key = f"aytube:{int(audio_only)}:{url}"
+    cache = get_resolution_cache()
+    if (cached := cache.get(cache_key)) is not None:
+        return cached
+
     if not AYTUBE_AVAILABLE():
         return None
 
@@ -131,30 +139,39 @@ async def resolve_aytube(url: str, *, audio_only: bool = True) -> AudioSource | 
             return None
 
         logger.info("Resolved via aytube: %r -> %s", url, result.title)
-        return AudioSource(
+        source = AudioSource(
             uri=result.url,
             kind=SourceKind.URL,
             title=result.title or None,
             start_at=0.0,
             byte_offset=0,
         )
+        cache.put(cache_key, source, ttl=cache_ttl)
+        return source
     except Exception as exc:
         logger.debug("aytube failed to resolve %r: %s", url, exc)
         return None
 
 
-async def search_aytube(query: str, *, audio_only: bool = True) -> AudioSource | None:
-    """Search YouTube via aytube and resolve the top result."""
-    if not AYTUBE_AVAILABLE():
-        return None
-
-    import aytube
-
+async def search_aytube(
+    query: str, *, audio_only: bool = True, cache_ttl: float | None = None
+) -> AudioSource | None:
+    """Search YouTube via aytube and resolve the top result (with TTL cache)."""
     clean_query = query
     for prefix in ("yt:", "youtube:", "YT:", "YOUTUBE:"):
         if clean_query.startswith(prefix):
             clean_query = clean_query[len(prefix):].strip()
             break
+
+    cache_key = f"ytsearch:{int(audio_only)}:{clean_query.lower()}"
+    cache = get_resolution_cache()
+    if (cached := cache.get(cache_key)) is not None:
+        return cached
+
+    if not AYTUBE_AVAILABLE():
+        return None
+
+    import aytube
 
     loop = asyncio.get_running_loop()
     try:
@@ -166,28 +183,36 @@ async def search_aytube(query: str, *, audio_only: bool = True) -> AudioSource |
         top = results[0]
         url = top.get("url") or f"https://www.youtube.com/watch?v={top.get('video_id')}"
         title = top.get("title")
-        source = await resolve_aytube(url, audio_only=audio_only)
+        source = await resolve_aytube(url, audio_only=audio_only, cache_ttl=cache_ttl)
         if source is None:
-            source = await resolve_url(url)
+            source = await resolve_url(url, cache_ttl=cache_ttl)
         if source and title:
             from dataclasses import replace
-            return replace(source, title=title)
+            source = replace(source, title=title)
+        if source is not None:
+            cache.put(cache_key, source, ttl=cache_ttl)
         return source
     except Exception as exc:
         logger.warning("aytube search failed for %r: %s", clean_query, exc)
         return None
 
 
-async def resolve_url(url: str) -> AudioSource | None:
-    """Resolve a YouTube / streaming URL to a direct playable source.
+async def resolve_url(url: str, *, cache_ttl: float | None = None) -> AudioSource | None:
+    """Resolve a YouTube / streaming URL to a direct playable source (with TTL cache).
 
     Prioritizes ``aytube`` for YouTube domains, falling back to ``YouTubeMusic`` (yt-dlp).
     """
+    cache_key = f"url:{url}"
+    cache = get_resolution_cache()
+    if (cached := cache.get(cache_key)) is not None:
+        return cached
+
     # 1. Try aytube first for YouTube URLs
     is_yt = any(d in url.lower() for d in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
     if is_yt and AYTUBE_AVAILABLE():
-        source = await resolve_aytube(url, audio_only=True)
+        source = await resolve_aytube(url, audio_only=True, cache_ttl=cache_ttl)
         if source is not None:
+            cache.put(cache_key, source, ttl=cache_ttl)
             return source
 
     # 2. Fallback to YouTubeMusic (yt-dlp)
@@ -224,10 +249,12 @@ async def resolve_url(url: str) -> AudioSource | None:
 
     logger.info("Resolved via YouTubeMusic %r -> direct videoplayback URL (%s)", url, parsed.hostname)
 
-    return AudioSource(
+    source = AudioSource(
         uri=direct_url,
         kind=SourceKind.URL,
         title=None,
         start_at=0.0,
         byte_offset=0,
     )
+    cache.put(cache_key, source, ttl=cache_ttl)
+    return source

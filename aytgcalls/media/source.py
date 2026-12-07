@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 
 from ..exceptions import FFmpegError, InvalidAudioSource, MediaSourceError
 from ..logger import get_logger
-from ..types import AudioSource, SourceKind
+from ..types import BYTES_PER_FRAME, AudioSource, SourceKind
 
 logger = get_logger("media.source")
 
@@ -71,10 +71,31 @@ async def probe_source(
     http_fetch: bool = True,
     http_headers: dict[str, str] | None = None,
 ) -> AudioSource:
-    """Confirm FFmpeg can decode ``source`` by decoding a fraction of a second of it.
+    """Confirm audio can be decoded from ``source`` (PyAV fast-path, FFmpeg fallback).
 
-    :raises MediaSourceError: FFmpeg produced no audio.
+    :raises MediaSourceError: no decodable audio found.
     """
+    if source.kind is SourceKind.FILE and not source.ffmpeg_input_args:
+        from .av_decoder import PyAVDecoder
+
+        decoder = PyAVDecoder(source, timeout=timeout)
+        try:
+            await asyncio.wait_for(decoder.start(), timeout=timeout)
+            data = await asyncio.wait_for(decoder.read(BYTES_PER_FRAME), timeout=timeout)
+            if data:
+                logger.debug("PyAV probed %s: %d PCM bytes", source.display_name, len(data))
+                return source
+        except asyncio.TimeoutError as exc:
+            raise MediaSourceError(
+                f"Timed out after {timeout:g}s probing {source.display_name!r}."
+            ) from exc
+        except MediaSourceError:
+            raise
+        except Exception as exc:
+            logger.debug("PyAV probe fallback to ffmpeg for %s: %s", source.display_name, exc)
+        finally:
+            await decoder.stop()
+
     from .ffmpeg import FFmpegProcess
 
     process = FFmpegProcess(

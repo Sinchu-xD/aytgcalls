@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aytgcalls"
-version = "0.6.0"
-description = "Ultra-fast Telegram voice chat audio & video streaming library powered by WebRTC, Kurigram, aytube & SaavnAPI."
+version = "0.7.0"
+description = "Ultra-fast Telegram voice chat audio & video streaming library powered by in-process PyAV, WebRTC, Kurigram, aytube & SaavnAPI."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -59,14 +59,19 @@ dependencies = [
     "aiortc>=1.9.0",
     "av>=11.0.0",
     "aiohttp>=3.9.0",
+    "numpy>=1.26.0",
 ]
 
 [project.optional-dependencies]
-fast = ["tgcrypto>=1.2.5"]
+fast = [
+    "tgcrypto>=1.2.5",
+    "uvloop>=0.19.0; sys_platform != 'win32'",
+]
 aytube = ["aytube>=2.1.2"]
 saavn = ["SaavnAPI>=1.0.0"]
 all = [
     "tgcrypto>=1.2.5",
+    "uvloop>=0.19.0; sys_platform != 'win32'",
     "aytube>=2.1.2",
     "SaavnAPI>=1.0.0",
     "YouTubeMusic>=1.0.0",
@@ -100,7 +105,7 @@ target-version = "py310"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "ASYNC"]
-ignore = ["B008", "PLC0415", "E501", "UP037", "UP038"]
+ignore = ["B008", "PLC0415", "E501", "UP037"]
 
 [tool.mypy]
 python_version = "3.10"

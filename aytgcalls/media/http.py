@@ -26,9 +26,24 @@ from ..logger import get_logger
 
 logger = get_logger("media.http")
 
-__all__ = ["HttpStreamReader", "DEFAULT_USER_AGENT"]
+__all__ = ["HttpStreamReader", "DEFAULT_USER_AGENT", "create_shared_http_session"]
 
 DEFAULT_USER_AGENT = "aytgcalls/0.2 (+https://github.com/aytgcalls/aytgcalls)"
+
+
+def create_shared_http_session(
+    *,
+    connect_timeout: float = 15.0,
+    read_timeout: float = 30.0,
+    limit: int = 100,
+    ttl_dns_cache: int = 300,
+) -> aiohttp.ClientSession:
+    """Build a pooled :class:`aiohttp.ClientSession` for reuse across streams & probes."""
+    import aiohttp
+
+    connector = aiohttp.TCPConnector(limit=limit, ttl_dns_cache=ttl_dns_cache)
+    timeout = aiohttp.ClientTimeout(connect=connect_timeout, sock_read=read_timeout, total=None)
+    return aiohttp.ClientSession(connector=connector, timeout=timeout)
 
 
 class HttpStreamReader:
@@ -45,6 +60,7 @@ class HttpStreamReader:
         max_retries: int = 3,
         retry_delay: float = 1.0,
         start_offset: int = 0,
+        session: aiohttp.ClientSession | None = None,
     ) -> None:
         self.url = url
         #: Byte offset to start from, used for seeking (HTTP ``Range``).
@@ -57,7 +73,8 @@ class HttpStreamReader:
         self.retry_delay = retry_delay
         self.bytes_read = self.start_offset
         self.retries_used = 0
-        self._session: aiohttp.ClientSession | None = None
+        self._session: aiohttp.ClientSession | None = session
+        self._owns_session: bool = session is None
         self._closed = False
 
     # -- lifecycle ---------------------------------------------------------------------
@@ -65,18 +82,19 @@ class HttpStreamReader:
     async def _ensure_session(self) -> aiohttp.ClientSession:
         import aiohttp
 
-        if self._session is None:
+        if self._session is None or self._session.closed:
             timeout = aiohttp.ClientTimeout(
                 connect=self.connect_timeout, sock_read=self.read_timeout, total=None
             )
             self._session = aiohttp.ClientSession(timeout=timeout)
+            self._owns_session = True
         return self._session
 
     async def close(self) -> None:
         self._closed = True
         session = self._session
         self._session = None
-        if session is not None:
+        if session is not None and self._owns_session:
             try:
                 await session.close()
             except Exception as exc:

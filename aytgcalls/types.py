@@ -16,6 +16,8 @@ __all__ = [
     "FRAME_MS",
     "SAMPLES_PER_FRAME",
     "BYTES_PER_FRAME",
+    "AudioQuality",
+    "VideoQuality",
     "LoopMode",
     "PlaybackState",
     "SourceKind",
@@ -33,6 +35,88 @@ SAMPLE_WIDTH = 2  # s16le
 FRAME_MS = 20
 SAMPLES_PER_FRAME = SAMPLE_RATE * FRAME_MS // 1000  # 960 samples per channel
 BYTES_PER_FRAME = SAMPLES_PER_FRAME * CHANNELS * SAMPLE_WIDTH  # 3840 bytes
+
+
+class AudioQuality(enum.Enum):
+    """Opus target bitrate presets for voice chat audio."""
+
+    LOW = 48_000
+    MEDIUM = 64_000
+    HIGH = 96_000
+    STUDIO = 128_000
+
+    @classmethod
+    def from_any(cls, value: Any) -> AudioQuality:
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, int):
+            for item in cls:
+                if item.value == value:
+                    return item
+            raise ValueError(f"Unknown AudioQuality bitrate {value!r}")
+        key = str(value).strip().upper()
+        if key in cls.__members__:
+            return cls[key]
+        raise ValueError(f"Unknown AudioQuality {value!r}; choose LOW, MEDIUM, HIGH or STUDIO.")
+
+
+class VideoQuality(enum.Enum):
+    """Resolution & framerate presets for video / screen sharing."""
+
+    LOW_360p = (640, 360, 24)
+    SD_480p = (854, 480, 30)
+    HD_720p = (1280, 720, 30)
+    FHD_1080p = (1920, 1080, 30)
+    SOURCE = (0, 0, 0)
+
+    @property
+    def width(self) -> int:
+        return self.value[0]
+
+    @property
+    def height(self) -> int:
+        return self.value[1]
+
+    @property
+    def fps(self) -> int:
+        return self.value[2]
+
+    @property
+    def scale_str(self) -> str | None:
+        if self.width <= 0 or self.height <= 0:
+            return None
+        return f"{self.width}:{self.height}"
+
+    @classmethod
+    def from_any(cls, value: Any) -> VideoQuality:
+        if isinstance(value, cls):
+            return value
+        aliases = {
+            "360": cls.LOW_360p,
+            "360p": cls.LOW_360p,
+            "low": cls.LOW_360p,
+            "480": cls.SD_480p,
+            "480p": cls.SD_480p,
+            "sd": cls.SD_480p,
+            "720": cls.HD_720p,
+            "720p": cls.HD_720p,
+            "hd": cls.HD_720p,
+            "1080": cls.FHD_1080p,
+            "1080p": cls.FHD_1080p,
+            "fhd": cls.FHD_1080p,
+            "source": cls.SOURCE,
+            "original": cls.SOURCE,
+            "raw": cls.SOURCE,
+        }
+        key = str(value).strip().lower()
+        if key in aliases:
+            return aliases[key]
+        for member in cls:
+            if member.name.lower() == key:
+                return member
+        raise ValueError(
+            f"Unknown VideoQuality {value!r}; choose 360p, 480p, 720p, 1080p or source."
+        )
 
 
 class LoopMode(enum.Enum):
@@ -222,6 +306,8 @@ class CallStats:
     underruns: int = 0
     ice_state: str = "new"
     dtls_state: str = "new"
+    join_ms: float | None = None
+    first_audio_ms: float | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -232,6 +318,8 @@ class CallStats:
             "underruns": self.underruns,
             "ice_state": self.ice_state,
             "dtls_state": self.dtls_state,
+            "join_ms": self.join_ms,
+            "first_audio_ms": self.first_audio_ms,
         }
 
 
@@ -247,6 +335,8 @@ AyStats = CallStats
 AyKind = SourceKind
 AyEndReason = StreamEndReason
 AyDisconnectReason = DisconnectReason
+AyAudioQuality = AudioQuality
+AyVideoQuality = VideoQuality
 
 __all__ += [
     "AyLoop",
@@ -257,4 +347,6 @@ __all__ += [
     "AyKind",
     "AyEndReason",
     "AyDisconnectReason",
+    "AyAudioQuality",
+    "AyVideoQuality",
 ]

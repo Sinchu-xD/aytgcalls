@@ -10,6 +10,7 @@ Verified against the TL schema shipped with kurigram 2.2.24 (PROTOCOL.md §8).
 from __future__ import annotations
 
 import json
+import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -150,8 +151,11 @@ class GroupCallSignaling:
         muted: bool | None = None,
         volume: int | None = None,
         raise_hand: bool | None = None,
+        video_stopped: bool | None = None,
+        video_paused: bool | None = None,
+        presentation_paused: bool | None = None,
     ) -> Any:
-        """``phone.EditGroupCallParticipant`` — server-side mute/volume.
+        """``phone.EditGroupCallParticipant`` — server-side mute/volume/video state.
 
         ``volume`` is Telegram's hundredths-of-a-percent scale: 10000 == 100%.
         """
@@ -159,14 +163,21 @@ class GroupCallSignaling:
             participant = self.raw.types.InputPeerSelf()
         if volume is not None:
             volume = max(0, min(20_000, int(volume)))
+        kwargs: dict[str, Any] = {
+            "call": call,
+            "participant": participant,
+            "muted": muted,
+            "volume": volume,
+            "raise_hand": raise_hand,
+        }
+        if video_stopped is not None:
+            kwargs["video_stopped"] = video_stopped
+        if video_paused is not None:
+            kwargs["video_paused"] = video_paused
+        if presentation_paused is not None:
+            kwargs["presentation_paused"] = presentation_paused
         return await self._invoke(
-            self.raw.functions.phone.EditGroupCallParticipant(
-                call=call,
-                participant=participant,
-                muted=muted,
-                volume=volume,
-                raise_hand=raise_hand,
-            ),
+            self.raw.functions.phone.EditGroupCallParticipant(**kwargs),
             what="phone.editGroupCallParticipant",
         )
 
@@ -177,6 +188,13 @@ class GroupCallSignaling:
             what="phone.leaveGroupCall",
         )
 
+    async def discard(self, call: Any) -> Any:
+        """``phone.DiscardGroupCall`` — end the voice chat / channel live stream."""
+        return await self._invoke(
+            self.raw.functions.phone.DiscardGroupCall(call=call),
+            what="phone.discardGroupCall",
+        )
+
     async def set_title(self, call: Any, title: str) -> Any:
         """``phone.EditGroupCallTitle`` — rename the voice chat."""
         return await self._invoke(
@@ -184,10 +202,85 @@ class GroupCallSignaling:
             what="phone.editGroupCallTitle",
         )
 
-    async def get_participants(self, call: Any, *, limit: int = 100) -> list[dict[str, Any]]:
-        """``phone.GetGroupCall`` with enough participants.
+    async def send_message(
+        self,
+        call: Any,
+        text: str,
+        *,
+        send_as: Any = None,
+        allow_paid_stars: int | None = None,
+    ) -> Any:
+        """``phone.SendGroupCallMessage`` — send a live chat message inside a VC / Channel Live Stream."""
+        fn_cls = getattr(self.raw.functions.phone, "SendGroupCallMessage", None)
+        if fn_cls is None:
+            raise TransportError("SendGroupCallMessage is unavailable in this Kurigram TL layer")
+        kwargs: dict[str, Any] = {
+            "call": call,
+            "random_id": random.randint(1, 2**63 - 1),
+            "message": self.raw.types.TextWithEntities(text=text, entities=[]),
+        }
+        if send_as is not None:
+            kwargs["send_as"] = send_as
+        if allow_paid_stars is not None:
+            kwargs["allow_paid_stars"] = allow_paid_stars
+        return await self._invoke(fn_cls(**kwargs), what="phone.sendGroupCallMessage")
 
-        :returns: a list of ``{"user_id": int, "muted": bool, ...}`` dicts.
+    async def export_invite(self, call: Any, *, can_self_unmute: bool = False) -> str:
+        """``phone.ExportGroupCallInvite`` — generate a voice chat / live stream invite link."""
+        result = await self._invoke(
+            self.raw.functions.phone.ExportGroupCallInvite(
+                call=call, can_self_unmute=can_self_unmute
+            ),
+            what="phone.exportGroupCallInvite",
+        )
+        return str(getattr(result, "link", result))
+
+    async def toggle_recording(
+        self,
+        call: Any,
+        *,
+        start: bool = True,
+        video: bool = False,
+        title: str | None = None,
+        video_portrait: bool | None = None,
+    ) -> Any:
+        """``phone.ToggleGroupCallRecord`` — start or stop server-side call recording."""
+        return await self._invoke(
+            self.raw.functions.phone.ToggleGroupCallRecord(
+                call=call,
+                start=start,
+                video=video,
+                title=title,
+                video_portrait=video_portrait,
+            ),
+            what="phone.toggleGroupCallRecord",
+        )
+
+    async def toggle_settings(
+        self,
+        call: Any,
+        *,
+        join_muted: bool | None = None,
+        messages_enabled: bool | None = None,
+        reset_invite_hash: bool | None = None,
+    ) -> Any:
+        """``phone.ToggleGroupCallSettings`` — update mute-on-join / live-chat messages."""
+        kwargs: dict[str, Any] = {"call": call}
+        if join_muted is not None:
+            kwargs["join_muted"] = join_muted
+        if messages_enabled is not None:
+            kwargs["messages_enabled"] = messages_enabled
+        if reset_invite_hash is not None:
+            kwargs["reset_invite_hash"] = reset_invite_hash
+        return await self._invoke(
+            self.raw.functions.phone.ToggleGroupCallSettings(**kwargs),
+            what="phone.toggleGroupCallSettings",
+        )
+
+    async def get_participants(self, call: Any, *, limit: int = 100) -> list[dict[str, Any]]:
+        """``phone.GetGroupCall`` with participants (supports users, channels, and chats).
+
+        :returns: a list of ``{"user_id": int, "peer_type": str, "muted": bool, ...}`` dicts.
         """
         result = await self.get_group_call(call, limit=limit)
         participants = getattr(result, "participants", []) or []
@@ -197,16 +290,30 @@ class GroupCallSignaling:
             user_id = getattr(getattr(peer, "user_id", None), "user_id", None) or getattr(
                 peer, "user_id", None
             )
-            if user_id is None:
+            channel_id = getattr(peer, "channel_id", None)
+            chat_id = getattr(peer, "chat_id", None)
+            if user_id is not None:
+                peer_id = int(user_id)
+                peer_type = "user"
+            elif channel_id is not None:
+                peer_id = int(channel_id)
+                peer_type = "channel"
+            elif chat_id is not None:
+                peer_id = int(chat_id)
+                peer_type = "chat"
+            else:
                 continue
             out.append(
                 {
-                    "user_id": int(user_id),
+                    "user_id": peer_id,
+                    "peer_id": peer_id,
+                    "peer_type": peer_type,
                     "muted": bool(getattr(p, "muted", False)),
                     "can_self_unmute": bool(getattr(p, "can_self_unmute", True)),
                     "is_speaking": bool(getattr(p, "is_speaking", False)),
                     "raise_hand": bool(getattr(p, "raise_hand", False)),
-                    "volume": int(getattr(p, "volume", 0)),
+                    "volume": int(getattr(p, "volume", None) or 0),
+                    "video": getattr(p, "video", None) is not None,
                 }
             )
         return out

@@ -58,7 +58,17 @@ if TYPE_CHECKING:
 
 logger = get_logger("transport.webrtc")
 
-__all__ = ["TelegramTransport", "SUPPORTED_HEADER_EXTENSIONS"]
+__all__ = ["TelegramTransport", "SUPPORTED_HEADER_EXTENSIONS", "get_cached_certificate"]
+
+_CACHED_CERT: RTCCertificate | None = None
+
+
+def get_cached_certificate() -> RTCCertificate:
+    """Return a lazily generated, reusable DTLS :class:`RTCCertificate`."""
+    global _CACHED_CERT
+    if _CACHED_CERT is None:
+        _CACHED_CERT = RTCCertificate.generateCertificate()
+    return _CACHED_CERT
 
 #: Header extension URIs aiortc can actually serialise. Anything else the SFU
 #: advertises is dropped rather than echoed back (echoing an unsupported id makes
@@ -108,6 +118,7 @@ class TelegramTransport:
         mid: str = "0",
         cname: str = "aytgcalls",
         video_track: "H264StreamTrack | None" = None,
+        reuse_certificate: bool = True,
     ) -> None:
         self._track = track
         self._video_track = video_track
@@ -117,6 +128,7 @@ class TelegramTransport:
         self._stats = stats if stats is not None else track.stats
         self._mid = mid
         self._cname = cname
+        self._reuse_certificate = reuse_certificate
 
         self.audio_ssrc: int = random_ssrc()
         self.video_ssrc: int | None = random_ssrc() if video_track is not None else None
@@ -168,7 +180,11 @@ class TelegramTransport:
         if self._ice is not None:
             raise TransportError("TelegramTransport.prepare() called twice")
 
-        self._certificate = RTCCertificate.generateCertificate()
+        self._certificate = (
+            get_cached_certificate()
+            if self._reuse_certificate
+            else RTCCertificate.generateCertificate()
+        )
         self._ice = build_ice_transport(
             ufrag=self._ufrag, pwd=self._pwd, ice_servers=self._ice_servers
         )

@@ -1,8 +1,12 @@
 """Media pipeline: source validation, FFmpeg decode, ring buffer, gain, Opus."""
 
+from .av_decoder import PyAVDecoder
+from .av_video import PyAVVideoDecoder
 from .buffer import PcmRingBuffer
+from .cache import ResolutionCache, get_resolution_cache
 from .ffmpeg import FFmpegProcess, build_ffmpeg_args
-from .http import HttpStreamReader
+from .filters import AudioFilter, AudioFilterProcessor, AyFilter
+from .http import HttpStreamReader, create_shared_http_session
 from .metadata import MediaInfo, probe_media_info
 from .opus import OpusEncoder, opus_available
 from .source import probe_source, validate_source
@@ -10,10 +14,18 @@ from .telegram import TelegramDownloader, is_telegram_media
 from .volume import apply_gain, percent_to_gain, telegram_volume
 
 __all__ = [
+    "PyAVDecoder",
+    "PyAVVideoDecoder",
+    "AudioFilter",
+    "AyFilter",
+    "AudioFilterProcessor",
     "PcmRingBuffer",
+    "ResolutionCache",
+    "get_resolution_cache",
     "FFmpegProcess",
     "build_ffmpeg_args",
     "HttpStreamReader",
+    "create_shared_http_session",
     "MediaInfo",
     "probe_media_info",
     "TelegramDownloader",

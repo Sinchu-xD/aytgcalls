@@ -9,14 +9,13 @@ give callers a way to verify that libopus is actually available before joining a
 from __future__ import annotations
 
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any
+from typing import Any
+
+from av import AudioFrame
 
 from ..exceptions import OpusError
 from ..logger import get_logger
 from ..types import BYTES_PER_FRAME, CHANNELS, SAMPLE_RATE, SAMPLES_PER_FRAME
-
-if TYPE_CHECKING:
-    from av import AudioFrame
 
 logger = get_logger("media.opus")
 
@@ -95,8 +94,6 @@ class OpusEncoder:
             raise OpusError(f"Opus flush failed: {exc}") from exc
 
     def _make_frame(self, pcm: bytes) -> AudioFrame:
-        from av import AudioFrame
-
         frame = AudioFrame(
             format="s16",
             layout="stereo" if self.channels == 2 else "mono",

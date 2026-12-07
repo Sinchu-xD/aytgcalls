@@ -14,7 +14,32 @@ from typing import Any
 from .exceptions import FFmpegNotInstalled
 from .types import FRAME_MS
 
-__all__ = ["TelegramCredentials", "CallConfig", "env_flag", "AyConfig", "AyCreds"]
+__all__ = [
+    "TelegramCredentials",
+    "CallConfig",
+    "env_flag",
+    "install_fast_loop",
+    "AyConfig",
+    "AyCreds",
+]
+
+
+def install_fast_loop() -> bool:
+    """Install ``uvloop`` as the default asyncio event-loop policy if available.
+
+    Returns ``True`` if ``uvloop`` was installed, ``False`` otherwise (e.g. on Windows
+    or if ``uvloop`` is not installed).
+    """
+    try:
+        import asyncio
+
+        import uvloop
+
+        if not isinstance(asyncio.get_event_loop_policy(), uvloop.EventLoopPolicy):
+            asyncio.set_event_loop_policy(uvloop.EventLoopPolicy())
+        return True
+    except Exception:
+        return False
 
 
 def env_flag(name: str, default: bool = False) -> bool:
@@ -114,6 +139,12 @@ class CallConfig:
     fetch_urls_with_python: bool = False
     #: Extra HTTP headers for URL sources (e.g. Referer, Authorization, Cookie).
     http_headers: dict[str, str] | None = None
+    #: Decode audio in-process via PyAV (eliminates ffmpeg subprocess spawn latency).
+    in_process_decoder: bool = True
+    #: TTL (seconds) for caching resolved YouTube/Saavn stream URLs. Set 0 to disable.
+    url_cache_ttl: float = 900.0
+    #: Pre-resolve the next queued track in the background for instant skip/gapless switch.
+    prefetch_next: bool = True
 
     # --- transport -----------------------------------------------------------
     #: STUN/TURN servers. Empty by default: Telegram's SFU has a public IP and
@@ -121,10 +152,18 @@ class CallConfig:
     ice_servers: tuple[str, ...] = ()
     #: Seconds to wait for ICE + DTLS to come up.
     connect_timeout: float = 20.0
+    #: Reuse a cached DTLS certificate across calls to eliminate per-join keygen cost.
+    reuse_dtls_certificate: bool = True
 
     # --- automation ----------------------------------------------------------
     #: ``play()`` joins the voice chat by itself when it is not joined yet.
     auto_join: bool = True
+    #: Automatically create/start the voice chat or channel live stream if none is active.
+    auto_start: bool = False
+    #: Automatically start a scheduled voice chat when joining.
+    start_scheduled: bool = False
+    #: Default ``join_as`` peer (``None``, ``"self"``, ``"channel"``, ``@username``, or chat_id).
+    default_join_as: Any = None
     #: Leave the voice chat automatically once the queue runs out.
     auto_leave: bool = True
     #: Grace period before auto-leaving, so a quick follow-up request keeps the call.

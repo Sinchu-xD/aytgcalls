@@ -33,7 +33,9 @@ from .call.group_call import GroupCall
 from .config import CallConfig, TelegramCredentials
 from .exceptions import NotJoined
 from .logger import get_logger
+from .media.filters import AudioFilter
 from .telegram.client import build_user_client
+from .types import VideoQuality
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -119,18 +121,34 @@ class AyClient:
         source: Any,
         *,
         force: bool = False,
+        video: bool = False,
+        video_quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> tuple[Any, bool]:
-        """Play (or queue) ``source`` in ``chat_id``, joining first if needed.
+        """Play (or queue) ``source`` in ``chat_id`` (groups, supergroups, & channels).
 
         This is the single entry point most bot authors use.  It auto-joins, handles
         Telegram media resolution, and returns immediately.
 
-        :param chat_id: target group / channel.
+        :param chat_id: target group / supergroup / channel.
         :param source: local path, URL, Telegram message, or :class:`~aytgcalls.AudioSource`.
         :param force: if ``True``, jump the queue and start now.
+        :param video: if ``True``, stream both audio and video together.
+        :param video_quality: resolution/fps preset (``VideoQuality`` or ``"720p"``, ``"1080p"``, ...).
+        :param join_as: optional peer to join as (``"channel"`` to stream as a Channel, ``@username``, or ``"self"``).
+        :param auto_start: automatically start a VC / channel live stream if none is active.
         :returns: ``(track, started_now)`` — ``started_now`` is ``False`` when queued.
         """
-        return await self._require_factory().play(chat_id, source, force=force)
+        return await self._require_factory().play(
+            chat_id,
+            source,
+            force=force,
+            video=video,
+            video_quality=video_quality,
+            join_as=join_as,
+            auto_start=auto_start,
+        )
 
     #: Alias for :meth:`play` — kept for backward compat with ``/add`` commands.
     add = play
@@ -142,6 +160,11 @@ class AyClient:
     async def leave(self, chat_id: int | str) -> bool:
         """Leave the voice chat in ``chat_id``."""
         return await self._require_factory().leave(chat_id)
+
+    async def leave_all(self) -> None:
+        """Leave every active voice chat concurrently."""
+        if self._factory is not None:
+            await self._factory.leave_all()
 
     async def end_call(self, chat_id: int | str) -> bool:
         """Stop playback, clear the queue and fully tear down ``chat_id``."""
@@ -228,15 +251,43 @@ class AyClient:
         """Server-side unmute our participant in ``chat_id``."""
         await self._require_factory().unmute(chat_id)
 
-    # -- video -------------------------------------------------------------------------------
+    # -- video & DSP -------------------------------------------------------------------------
 
-    async def play_video(self, chat_id: int | str, source: Any) -> None:
-        """Start streaming ``source`` as video in ``chat_id``."""
-        await self._require_factory().play_video(chat_id, source)
+    async def play_video(
+        self,
+        chat_id: int | str,
+        source: Any,
+        *,
+        quality: VideoQuality | str = VideoQuality.HD_720p,
+    ) -> None:
+        """Start streaming ``source`` as video (or cover image) in ``chat_id``."""
+        await self._require_factory().play_video(chat_id, source, quality=quality)
+
+    async def pause_video(self, chat_id: int | str) -> None:
+        """Pause outgoing video frames in ``chat_id``."""
+        await self._require_factory().pause_video(chat_id)
+
+    async def resume_video(self, chat_id: int | str) -> None:
+        """Resume paused video stream in ``chat_id``."""
+        await self._require_factory().resume_video(chat_id)
 
     async def stop_video(self, chat_id: int | str) -> None:
         """Stop video streaming (audio continues)."""
         await self._require_factory().stop_video(chat_id)
+
+    def is_playing_video(self, chat_id: int | str) -> bool:
+        """Whether video is currently active in ``chat_id``."""
+        return self._require_factory().is_playing_video(chat_id)
+
+    async def set_filter(
+        self, chat_id: int | str, audio_filter: AudioFilter | str | None
+    ) -> AudioFilter:
+        """Apply a real-time NumPy DSP filter (``bass_boost``, ``8d``, ``karaoke``, ``none``)."""
+        return await self._require_factory().set_filter(chat_id, audio_filter)
+
+    def get_filter(self, chat_id: int | str) -> AudioFilter:
+        """Active DSP filter for ``chat_id``."""
+        return self._require_factory().audio_filter(chat_id)
 
     # -- introspection -----------------------------------------------------------------------
 
@@ -275,8 +326,64 @@ class AyClient:
         return await self._require_factory().get_participants(chat_id, limit=limit)
 
     async def set_title(self, chat_id: int | str, title: str) -> None:
-        """Rename the voice chat (admin only)."""
+        """Rename the voice chat / channel live stream (admin only)."""
         await self._require_factory().set_title(chat_id, title)
+
+    async def raise_hand(self, chat_id: int | str, raised: bool = True) -> None:
+        """Raise or lower our hand in ``chat_id``."""
+        await self._require_factory().raise_hand(chat_id, raised)
+
+    async def send_call_message(
+        self,
+        chat_id: int | str,
+        text: str,
+        *,
+        send_as: Any = None,
+        allow_paid_stars: int | None = None,
+    ) -> Any:
+        """Send a live chat message inside ``chat_id``'s VC / channel live stream."""
+        return await self._require_factory().send_call_message(
+            chat_id, text, send_as=send_as, allow_paid_stars=allow_paid_stars
+        )
+
+    async def export_invite(self, chat_id: int | str, *, can_self_unmute: bool = False) -> str:
+        """Export an invite link for ``chat_id``'s voice chat / live stream."""
+        return await self._require_factory().export_invite(
+            chat_id, can_self_unmute=can_self_unmute
+        )
+
+    async def toggle_recording(
+        self,
+        chat_id: int | str,
+        *,
+        start: bool = True,
+        video: bool = False,
+        title: str | None = None,
+    ) -> Any:
+        """Start or stop server-side call recording in ``chat_id`` (admin only)."""
+        return await self._require_factory().toggle_recording(
+            chat_id, start=start, video=video, title=title
+        )
+
+    async def toggle_settings(
+        self,
+        chat_id: int | str,
+        *,
+        join_muted: bool | None = None,
+        messages_enabled: bool | None = None,
+        reset_invite_hash: bool | None = None,
+    ) -> Any:
+        """Toggle voice chat / live stream settings in ``chat_id``."""
+        return await self._require_factory().toggle_settings(
+            chat_id,
+            join_muted=join_muted,
+            messages_enabled=messages_enabled,
+            reset_invite_hash=reset_invite_hash,
+        )
+
+    async def discard_call(self, chat_id: int | str) -> None:
+        """End/discard the voice chat or channel live stream for everyone."""
+        await self._require_factory().discard_call(chat_id)
 
     def is_connected(self, chat_id: int | str) -> bool:
         """Whether we are currently in the voice chat for ``chat_id``."""

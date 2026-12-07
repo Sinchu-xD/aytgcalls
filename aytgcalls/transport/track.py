@@ -15,15 +15,12 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from fractions import Fraction
-from typing import TYPE_CHECKING
 
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
+from av import AudioFrame
 
 from ..logger import get_logger
 from ..types import BYTES_PER_FRAME, CHANNELS, FRAME_MS, SAMPLE_RATE, SAMPLES_PER_FRAME, CallStats
-
-if TYPE_CHECKING:
-    from av import AudioFrame
 
 logger = get_logger("transport.track")
 
@@ -127,8 +124,6 @@ class PcmStreamTrack(MediaStreamTrack):
         return self._build_frame(payload)
 
     def _build_frame(self, payload: bytes) -> AudioFrame:
-        from av import AudioFrame  # local import: av is heavy
-
         frame = AudioFrame(format="s16", layout="stereo", samples=self._samples)
         frame.planes[0].update(payload)
         frame.sample_rate = SAMPLE_RATE

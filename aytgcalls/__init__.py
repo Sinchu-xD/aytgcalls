@@ -20,7 +20,7 @@ decoding. No py-tgcalls, no tgcalls, no Telethon.
 
 from __future__ import annotations
 
-from .config import AyConfig, AyCreds, CallConfig, TelegramCredentials
+from .config import AyConfig, AyCreds, CallConfig, TelegramCredentials, install_fast_loop
 from .exceptions import (
     AlreadyJoined,
     AlreadyPlaying,
@@ -41,13 +41,16 @@ from .exceptions import (
     TransportError,
 )
 from .logger import enable_debug, get_logger
+from .media.filters import AudioFilter, AyFilter
 from .types import (
     BYTES_PER_FRAME,
     CHANNELS,
     FRAME_MS,
     SAMPLE_RATE,
     SAMPLES_PER_FRAME,
+    AudioQuality,
     AudioSource,
+    AyAudioQuality,
     AyDisconnectReason,
     AyEndReason,
     AyKind,
@@ -56,6 +59,7 @@ from .types import (
     AyState,
     AyStats,
     AyTrack,
+    AyVideoQuality,
     CallStats,
     DisconnectReason,
     LoopMode,
@@ -63,9 +67,10 @@ from .types import (
     SourceKind,
     StreamEndReason,
     TrackInfo,
+    VideoQuality,
 )
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 
 def __getattr__(name: str) -> object:
@@ -108,6 +113,9 @@ __all__ = [
     "AyConfig",
     "AyCreds",
     "AyLoop",
+    "AyFilter",
+    "AyAudioQuality",
+    "AyVideoQuality",
     "AyState",
     "AySource",
     "AyTrack",
@@ -124,7 +132,11 @@ __all__ = [
     # config
     "CallConfig",
     "TelegramCredentials",
+    "install_fast_loop",
     # types
+    "AudioFilter",
+    "AudioQuality",
+    "VideoQuality",
     "AudioSource",
     "CallStats",
     "DisconnectReason",

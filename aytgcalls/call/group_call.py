@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import time
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
@@ -25,12 +26,13 @@ from ..exceptions import (
     TransportError,
 )
 from ..logger import dump_signaling, get_logger
+from ..media.filters import AudioFilter
 from ..media.telegram import TelegramDownloader, is_telegram_media
 from ..media.volume import telegram_volume
 from ..player.player import Player
 from ..player.queue import TrackQueue
 from ..telegram.client import ensure_user_session
-from ..telegram.discovery import DiscoveredCall, discover_group_call
+from ..telegram.discovery import DiscoveredCall, discover_group_call, resolve_join_as_peer
 from ..telegram.signaling import GroupCallSignaling
 from ..telegram.updates import CallUpdateEvent, GroupCallUpdateRouter
 from ..transport.sdp import parse_join_response
@@ -45,6 +47,7 @@ from ..types import (
     PlaybackState,
     StreamEndReason,
     TrackInfo,
+    VideoQuality,
 )
 from .reconnect import BackoffPolicy, ReconnectManager
 
@@ -194,42 +197,100 @@ class GroupCall:
         *,
         join_as: Any = None,
         invite_hash: str | None = None,
+        auto_start: bool | None = None,
+        start_scheduled: bool | None = None,
+        title: str | None = None,
     ) -> None:
-        """Join the active voice chat in ``chat_id``.
+        """Join the active voice chat or channel live stream in ``chat_id``.
 
+        :param join_as: ``None`` / ``"self"``, ``"channel"`` (join as the channel itself),
+            an ``@username`` / numeric peer ID, or a raw ``InputPeer``.
+        :param auto_start: override :attr:`CallConfig.auto_start` to create a call if none exists.
+        :param start_scheduled: override :attr:`CallConfig.start_scheduled`.
         :raises BotClientNotAllowed: the client is a bot session.
         :raises GroupCallNotFound: no voice chat is running in that chat.
         """
+        t0 = time.perf_counter()
         async with self._lock:
             if self._joined.is_set():
                 raise AlreadyJoined(f"Already joined the voice chat in {self._chat_id!r}")
             await ensure_user_session(self.client)
             self._chat_id = chat_id
-            self._join_as = join_as
+            effective_join_as = join_as if join_as is not None else self.config.default_join_as
             self._invite_hash = invite_hash
-            self._discovered = await discover_group_call(self.client, chat_id)
-            await self._connect()
+
+            transport = TelegramTransport(
+                self._track,
+                ice_servers=self.config.ice_servers,
+                connect_timeout=self.config.connect_timeout,
+                opus_bitrate=self.config.opus_bitrate,
+                stats=self.stats,
+                video_track=self._video_track,
+                reuse_certificate=self.config.reuse_dtls_certificate,
+            )
+            self._transport = transport
+            prepare_task = asyncio.create_task(transport.prepare())
+            try:
+                self._discovered, payload = await asyncio.gather(
+                    discover_group_call(
+                        self.client,
+                        chat_id,
+                        auto_start=(
+                            self.config.auto_start if auto_start is None else auto_start
+                        ),
+                        start_scheduled=(
+                            self.config.start_scheduled
+                            if start_scheduled is None
+                            else start_scheduled
+                        ),
+                        title=title,
+                    ),
+                    prepare_task,
+                )
+                assert self._discovered is not None
+                self._join_as = (
+                    await resolve_join_as_peer(
+                        self.client, self._discovered.peer, effective_join_as
+                    )
+                    if effective_join_as is not None
+                    else None
+                )
+                await self._connect(transport, payload)
+            except BaseException:
+                if not prepare_task.done():
+                    prepare_task.cancel()
+                    with contextlib.suppress(BaseException):
+                        await prepare_task
+                self._transport = None
+                await transport.close()
+                raise
             self._start_keepalive()
             self._subscribe_updates()
             self._joined.set()
-        logger.info("Joined voice chat in %s (ssrc=%s)", chat_id, self.ssrc)
+            self.stats.join_ms = round((time.perf_counter() - t0) * 1000, 2)
+        logger.info("Joined voice chat in %s (ssrc=%s, %.1f ms)", chat_id, self.ssrc, self.stats.join_ms)
 
-    async def _connect(self) -> None:
+    async def _connect(
+        self,
+        transport: TelegramTransport | None = None,
+        payload: Any = None,
+    ) -> None:
         """Prepare the transport, run ``phone.joinGroupCall``, and bring up media."""
         assert self._discovered is not None
-        transport = TelegramTransport(
-            self._track,
-            ice_servers=self.config.ice_servers,
-            connect_timeout=self.config.connect_timeout,
-            opus_bitrate=self.config.opus_bitrate,
-            stats=self.stats,
-            video_track=self._video_track,
-        )
-        # Publish the transport before connecting so `call.ssrc` is meaningful during the
-        # handshake and so teardown can always find it.
-        self._transport = transport
+        if transport is None:
+            transport = TelegramTransport(
+                self._track,
+                ice_servers=self.config.ice_servers,
+                connect_timeout=self.config.connect_timeout,
+                opus_bitrate=self.config.opus_bitrate,
+                stats=self.stats,
+                video_track=self._video_track,
+                reuse_certificate=self.config.reuse_dtls_certificate,
+            )
+            self._transport = transport
         try:
-            payload = await transport.prepare()
+            if payload is None:
+                payload = await transport.prepare()
             dump_signaling(logger, "join payload", payload.to_json())
             result = await self._signaling.join(
                 self._discovered.input_call,
@@ -296,33 +357,51 @@ class GroupCall:
         *,
         chat_id: int | str | None = None,
         force: bool = False,
+        video: bool = False,
+        video_quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> tuple[AudioSource, bool]:
-        """Play anything, handling everything else on its own.
+        """Play anything (groups, supergroups, & channels), handling everything else on its own.
 
         This is the only entry point you need:
 
-        * **auto-joins** the voice chat if we are not in it yet;
+        * **auto-joins** the voice chat / channel live stream if we are not in it yet;
         * **auto-queues** when something is already playing (no separate ``add``);
         * accepts a local path, an ``http(s)`` URL, **or a Telegram voice note / audio /
           document / video message**, which is downloaded through the same session;
+        * set ``video=True`` to stream audio + video together in one call;
+        * pass ``join_as="channel"`` (or a channel username/ID) to stream as a Channel;
         * the queue advances by itself, and the call **auto-leaves** when it runs dry.
 
         :param source: path, URL, Kurigram ``Message``, media object, or ``AudioSource``.
         :param chat_id: needed only if it was not given to the constructor.
         :param force: jump the queue and start this track immediately.
+        :param video: also stream video from ``source`` when playback starts now.
+        :param video_quality: resolution/fps preset (``VideoQuality`` or ``"720p"``, ``"1080p"``, ...).
+        :param join_as: optional peer to join as (e.g. ``"channel"``, ``@channel``, ``"self"``).
+        :param auto_start: create the voice chat / live stream automatically if none is active.
         :returns: ``(track, started_now)`` — ``started_now`` is ``False`` when it queued.
         """
         # A Telegram message/voice/audio has to be fetched before FFmpeg can see it.
         if is_telegram_media(source):
             source = await self._downloader.resolve(source)
 
-        await self._ensure_joined(chat_id)
+        await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
         self._cancel_auto_leave()
 
         if self.player.state.is_active and not force:
             track = await self.player.queue.add(source)
+            self.player.prefetch_source(source)
             logger.info("Queued %s (position %d)", track.display_name, len(self.queue))
             return track, False
+        if video:
+            track, _ = await asyncio.gather(
+                self.player.play(source),
+                self.player.play_video(source, quality=video_quality),
+            )
+            await self._sync_video_state(stopped=False, paused=False)
+            return track, True
         return await self.player.play(source), True
 
     async def add(
@@ -331,34 +410,83 @@ class GroupCall:
         *,
         chat_id: int | str | None = None,
         force: bool = False,
+        video: bool = False,
+        video_quality: VideoQuality | str = VideoQuality.HD_720p,
     ) -> tuple[AudioSource, bool]:
         """Alias for :meth:`play` — kept so ``/add`` style commands keep working."""
-        return await self.play(source, chat_id=chat_id, force=force)
+        return await self.play(
+            source, chat_id=chat_id, force=force, video=video, video_quality=video_quality
+        )
+
+    async def _sync_video_state(
+        self, *, stopped: bool | None = None, paused: bool | None = None
+    ) -> None:
+        """Best-effort signaling of video state via ``phone.EditGroupCallParticipant``."""
+        if not self._joined.is_set() or self._discovered is None:
+            return
+        with contextlib.suppress(TelegramCallError, Exception):
+            await self._signaling.edit_participant(
+                self._discovered.input_call,
+                participant=self._join_as,
+                video_stopped=stopped,
+                video_paused=paused,
+            )
 
     async def play_video(
         self,
         source: Any,
         *,
         chat_id: int | str | None = None,
+        quality: VideoQuality | str = VideoQuality.HD_720p,
     ) -> None:
-        """Start streaming a video into the group call.
+        """Start streaming a video (or cover image) into the group/channel call.
 
-        The call must already be joined.  The video source is any local path or URL that
-        FFmpeg can read and contains H.264 (or that FFmpeg can re-encode to H.264).
-
-        :param source: path or URL to a video file.
+        :param source: path, URL, or YouTube query/URL to a video or image.
         :param chat_id: needed only if it was not given to the constructor.
+        :param quality: ``VideoQuality`` preset or string (``"360p"``, ``"480p"``, ``"720p"``, ``"1080p"``, ``"source"``).
         """
         if self._video_track is None:
             raise NotJoined("No video track — construct GroupCall with a video-capable config.")
         await self._ensure_joined(chat_id)
-        await self.player.play_video(source)
+        await self.player.play_video(source, quality=quality)
+        await self._sync_video_state(stopped=False, paused=False)
+
+    async def pause_video(self) -> None:
+        """Pause outgoing video frames (emits black frames so presentation SSRC stays alive)."""
+        self._require_joined()
+        await self.player.pause_video()
+        await self._sync_video_state(paused=True)
+
+    async def resume_video(self) -> None:
+        """Resume paused video stream."""
+        self._require_joined()
+        await self.player.resume_video()
+        await self._sync_video_state(paused=False, stopped=False)
 
     async def stop_video(self) -> None:
         """Stop streaming video (the audio track continues uninterrupted)."""
         await self.player.stop_video()
+        await self._sync_video_state(stopped=True)
 
-    async def _ensure_joined(self, chat_id: int | str | None = None) -> None:
+    @property
+    def is_playing_video(self) -> bool:
+        return self.player.is_playing_video
+
+    async def set_filter(self, audio_filter: AudioFilter | str | None) -> AudioFilter:
+        """Apply a real-time NumPy DSP filter (``bass_boost``, ``8d``, ``karaoke``, ``none``)."""
+        return await self.player.set_filter(audio_filter)
+
+    @property
+    def audio_filter(self) -> AudioFilter:
+        return self.player.audio_filter
+
+    async def _ensure_joined(
+        self,
+        chat_id: int | str | None = None,
+        *,
+        join_as: Any = None,
+        auto_start: bool | None = None,
+    ) -> None:
         """Join the voice chat if needed, using the chat id we were given."""
         if chat_id is not None and chat_id != self._chat_id and self._joined.is_set():
             raise AlreadyJoined(
@@ -376,7 +504,7 @@ class GroupCall:
         if not self.config.auto_join:
             raise NotJoined("auto_join is disabled; call await join(chat_id) first.")
         logger.info("Auto-joining the voice chat in %s", target)
-        await self.join(target)
+        await self.join(target, join_as=join_as, auto_start=auto_start)
 
     async def pause(self) -> None:
         self._require_joined()
@@ -764,10 +892,86 @@ class GroupCall:
         )
 
     async def set_title(self, title: str) -> None:
-        """Rename the voice chat (requires admin rights in the group)."""
+        """Rename the voice chat / channel live stream (requires admin rights)."""
         self._require_joined()
         assert self._discovered is not None
         await self._signaling.set_title(self._discovered.input_call, title)
+
+    async def raise_hand(self, raised: bool = True) -> None:
+        """Raise or lower our hand in the voice chat."""
+        self._require_joined()
+        assert self._discovered is not None
+        await self._signaling.edit_participant(
+            self._discovered.input_call, participant=self._join_as, raise_hand=raised
+        )
+
+    async def send_call_message(
+        self, text: str, *, send_as: Any = None, allow_paid_stars: int | None = None
+    ) -> Any:
+        """Send a live chat message inside the group call / channel live stream (Layer 234)."""
+        self._require_joined()
+        assert self._discovered is not None
+        peer = (
+            await resolve_join_as_peer(self.client, self._discovered.peer, send_as)
+            if send_as is not None
+            else self._join_as
+        )
+        return await self._signaling.send_message(
+            self._discovered.input_call,
+            text,
+            send_as=peer,
+            allow_paid_stars=allow_paid_stars,
+        )
+
+    async def export_invite(self, *, can_self_unmute: bool = False) -> str:
+        """Export an invite link for the active voice chat or channel live stream."""
+        self._require_joined()
+        assert self._discovered is not None
+        return await self._signaling.export_invite(
+            self._discovered.input_call, can_self_unmute=can_self_unmute
+        )
+
+    async def toggle_recording(
+        self, *, start: bool = True, video: bool = False, title: str | None = None
+    ) -> Any:
+        """Start or stop Telegram server-side recording (admin only)."""
+        self._require_joined()
+        assert self._discovered is not None
+        return await self._signaling.toggle_recording(
+            self._discovered.input_call, start=start, video=video, title=title
+        )
+
+    async def toggle_settings(
+        self,
+        *,
+        join_muted: bool | None = None,
+        messages_enabled: bool | None = None,
+        reset_invite_hash: bool | None = None,
+    ) -> Any:
+        """Toggle voice chat / live stream settings (join_muted, live chat messages)."""
+        self._require_joined()
+        assert self._discovered is not None
+        return await self._signaling.toggle_settings(
+            self._discovered.input_call,
+            join_muted=join_muted,
+            messages_enabled=messages_enabled,
+            reset_invite_hash=reset_invite_hash,
+        )
+
+    async def discard_call(self) -> None:
+        """Terminate/discard the voice chat or channel live stream for everyone (admin only)."""
+        self._require_joined()
+        assert self._discovered is not None
+        input_call = self._discovered.input_call
+        await self._signaling.discard(input_call)
+        await self.leave(reason=DisconnectReason.CALL_ENDED)
+
+    async def get_join_as_peers(self) -> list[Any]:
+        """Return peers (user or channels) this account can join as in this chat."""
+        self._require_joined()
+        assert self._discovered is not None
+        res = await self._signaling.get_join_as_peers(self._discovered.peer)
+        return list(getattr(res, "peers", []) or [])
 
     def debug_snapshot(self) -> str:
         """A JSON blob for bug reports. Contains no secrets."""

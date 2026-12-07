@@ -75,6 +75,7 @@ class FFmpegProcess:
         stderr_lines: int = 40,
         http_fetch: bool = False,
         http_headers: dict[str, str] | None = None,
+        http_session: Any = None,
     ) -> None:
         self.source = source
         self.binary = binary
@@ -82,6 +83,7 @@ class FFmpegProcess:
         #: Fetch http(s) sources with aiohttp and pipe them into FFmpeg's stdin.
         self.http_fetch = http_fetch and source.kind is SourceKind.URL
         self.http_headers = http_headers
+        self.http_session = http_session
         self._process: asyncio.subprocess.Process | None = None
         self._stderr: collections.deque[str] = collections.deque(maxlen=stderr_lines)
         self._stderr_task: asyncio.Task[None] | None = None
@@ -131,6 +133,7 @@ class FFmpegProcess:
                 self.source.uri,
                 headers=self.http_headers,
                 start_offset=self.source.byte_offset,
+                session=self.http_session,
             )
             self._pump_task = asyncio.ensure_future(self._pump_stdin())
 

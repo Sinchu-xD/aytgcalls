@@ -1,687 +1,425 @@
-# AyCalls
+<div align="center">
 
-> Play audio and video into **Telegram group voice chats** from Python.
-> No `py-tgcalls`. No `tgcalls`. No Telethon. Just Kurigram + aiortc + FFmpeg.
+<a href="https://github.com/Sinchu-xD/AyCalls">
+  <img src="assets/banner.svg" alt="AyCalls — Ultra-Fast Telegram Voice & Video Streaming Engine" width="100%"/>
+</a>
 
-[![PyPI](https://img.shields.io/pypi/v/aytgcalls.svg)](https://pypi.org/project/aytgcalls/)
-[![Python](https://img.shields.io/pypi/pyversions/aytgcalls.svg)](https://pypi.org/project/aytgcalls/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-274%20passed-brightgreen.svg)](examples/tests/)
+<br/><br/>
 
-AyCalls is a small, opinionated library that wires three battle-tested tools together:
+<a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/v/aytgcalls?style=for-the-badge&logo=pypi&logoColor=white&color=0ea5e9" alt="PyPI"/></a>
+<a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/pyversions/aytgcalls?style=for-the-badge&logo=python&logoColor=white&color=6366f1" alt="Python"/></a>
+<a href="examples/tests/"><img src="https://img.shields.io/badge/tests-289%20passed-10b981?style=for-the-badge&logo=pytest&logoColor=white" alt="289 Tests Passed"/></a>
+<a href="#telegram-layer-234--channels"><img src="https://img.shields.io/badge/Telegram%20MTProto-Layer%20234-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram Layer 234"/></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge&logo=open-source-initiative&logoColor=white" alt="MIT License"/></a>
 
-* **Kurigram** — MTProto signaling (`phone.joinGroupCall`, `phone.LeaveGroupCall`, …)
-* **aiortc** — ICE / DTLS-SRTP / RTP, controlled at the ORTC level so SSRCs can be pinned
-* **FFmpeg** — decodes anything you point it at into 48 kHz stereo PCM
+<br/>
 
-The result is a `pytgcalls`-style API that just works: one `play()` call handles join,
-queue, playback, and auto-leave.
+<img src="https://img.shields.io/badge/Kurigram-MTProto%20Signaling-1d4ed8?style=flat-square&logo=telegram&logoColor=white" alt="Kurigram"/>
+<img src="https://img.shields.io/badge/PyAV-In--Process%20libav-059669?style=flat-square&logo=ffmpeg&logoColor=white" alt="PyAV"/>
+<img src="https://img.shields.io/badge/aiortc-ORTC%20WebRTC-7c3aed?style=flat-square&logo=webrtc&logoColor=white" alt="aiortc"/>
+<img src="https://img.shields.io/badge/NumPy-Real--Time%20DSP-0284c7?style=flat-square&logo=numpy&logoColor=white" alt="NumPy"/>
+<img src="https://img.shields.io/badge/uvloop-Fast%20Event%20Loop-db2777?style=flat-square&logo=python&logoColor=white" alt="uvloop"/>
+<img src="https://img.shields.io/badge/Opus%20%2B%20H.264-48kHz%20%7C%201080p-ea580c?style=flat-square" alt="Opus + H.264"/>
+
+<p>
+  <strong>Play HD audio, video, cover art &amp; live streams into Telegram Groups, Supergroups &amp; Channels.</strong><br/>
+  No <code>py-tgcalls</code> · No <code>ntgcalls</code> segfaults · No Telethon · <strong>117× faster <code>play()</code> startup</strong>
+</p>
+
+<p>
+  <a href="#quick-start">Quick Start</a> •
+  <a href="#benchmarks-aytgcalls-vs-py-tgcalls">Benchmarks</a> •
+  <a href="#feature-comparison">Comparison</a> •
+  <a href="#video--real-time-dsp">Video &amp; DSP</a> •
+  <a href="#telegram-layer-234--channels">Channels &amp; Layer 234</a> •
+  <a href="#api-reference">API Reference</a>
+</p>
+
+</div>
+
+---
+
+## Why AyCalls?
+
+AyCalls (`aytgcalls`) replaces heavy external C++ WebRTC wrappers (`ntgcalls`) and per-play `ffprobe`/`ffmpeg` subprocess spawns with an **in-process PyAV (`libav`) + `aiortc` ORTC + Kurigram Layer 234** engine:
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### ⚡ Blazing Speed (`v0.7.0`)
+- **1.4 ms** cold `play()` audio start (**117.9× faster** than `py-tgcalls` default)
+- **3.7 ms** 720p MP4 video + audio start (**64.5× faster** than `py-tgcalls`)
+- **1.1 ms** `skip()` & **1.2 ms** `seek()` (**96.9× faster** than `py-tgcalls`)
+- **In-Process `PyAVDecoder` & `PyAVVideoDecoder`** — zero subprocess `fork+exec`
+- **Cached DTLS Certs + Parallel `join()`** — ICE gather overlaps MTProto RPC
+- **LRU + TTL `ResolutionCache`** & background queue pre-fetching
+
+</td>
+<td width="50%" valign="top">
+
+### 🎛️ Built-In Pro Features
+- **One-Call Audio + Video:** `play(chat_id, "movie.mp4", video=True)`
+- **Cover-Art / Image Video Streams:** stream PNG/JPG/WebP continuously as video
+- **Real-Time NumPy DSP Filters:** `bass_boost`, `8d`, `karaoke`, `treble_boost`, `nightcore`, `soft`
+- **Channels & Layer 234:** `join_as="channel"`, `auto_start=True`, `send_call_message()`, `toggle_recording()`, `export_invite()`
+- **Native YouTube & JioSaavn:** `yt:<query>` via `aytube`, `saavn:<query>` via `SaavnAPI`
+- **Zero C++ ABI Crashes:** pure Python wheels + `uvloop` + `tgcrypto`
+
+</td>
+</tr>
+</table>
+
+---
+
+## Quick Start
+
+```bash
+pip install "aytgcalls[all]"    # includes tgcrypto, uvloop, aytube & SaavnAPI
+```
 
 ```python
-from aytgcalls import AyClient, AyCreds
+from aytgcalls import (
+    AyClient,
+    AyCreds,
+    AudioFilter,
+    VideoQuality,
+    install_fast_loop,
+)
 
+install_fast_loop()  # activates uvloop on Linux/macOS
 client = AyClient(AyCreds.from_env())
 await client.start()
 
-# 🎵 Play local files, direct YouTube search, JioSaavn or live stream URLs
-await client.play(-1001234567890, "song.mp3")                       # local audio
-await client.play(-1001234567890, "yt:Alone Alan Walker")          # Instant YouTube search via aytube
-await client.play(-1001234567890, "saavn:Kesariya")                # JioSaavn 320kbps via SaavnAPI
-await client.play(-1001234567890, "https://youtu.be/1-xGerv5FOk")  # Direct YouTube URL
+# 🎵 Audio, YouTube, JioSaavn, HTTP URLs — one line handles join + queue + play
+await client.play(-1001234567890, "song.mp3")
+await client.play(-1001234567890, "yt:Alone Alan Walker")
+await client.play(-1001234567890, "saavn:Kesariya")
 
-await client.pause(-1001234567890)
-await client.resume(-1001234567890)
+# 🎬 Audio + Video together in 1080p/720p (or cover-art PNG/JPG!)
+await client.play(-1001234567890, "video.mp4", video=True, video_quality=VideoQuality.HD_720p)
+
+# 📡 Channel Live Stream (join AS the channel + auto-start if not live yet!)
+await client.play("@mychannel", "podcast.mp3", join_as="channel", auto_start=True)
+await client.send_call_message("@mychannel", "🔴 Live stream started!")
+
+# 🎛️ Real-time NumPy DSP + playback controls
+await client.set_filter(-1001234567890, AudioFilter.BASS_BOOST)
+await client.seek(-1001234567890, 45)
 await client.skip(-1001234567890)
 await client.end(-1001234567890)
 await client.stop()
 ```
 
-Every action takes `chat_id` first — one client, many voice chats.
+---
+
+## Benchmarks: `aytgcalls` vs `py-tgcalls`
+
+Head-to-head local benchmark measured on **Ubuntu Linux (`Python 3.12.3`)** comparing **`aytgcalls 0.7.0`** (`install_fast_loop()` + `PyAVDecoder` + `PyAVVideoDecoder` + `numpy`) against **`py-tgcalls 3.0.1` (`ntgcalls 3.0.7`)** in isolated virtual environments.
+
+```text
+Cold play() MP3 → First 200ms Audio Ready (Lower is better)
+aytgcalls 0.7.0          ▌ 0.0014 s  (1.4 ms)
+py-tgcalls (IGNORE)      █████████████████████████████████ 0.1146 s  (81.9× slower)
+py-tgcalls (default)     ████████████████████████████████████████████████ 0.1651 s  (117.9× slower)
+
+720p MP4 Video+Audio Startup (Lower is better)
+aytgcalls 0.7.0          ▌ 0.0037 s  (3.7 ms)
+py-tgcalls 3.0.1         ████████████████████████████████████████████████ 0.2387 s  (64.5× slower)
+
+Seek 15s on MP3 (Lower is better)
+aytgcalls 0.7.0          ▌ 0.0012 s  (1.2 ms)
+py-tgcalls (-ss 15)      ████████████████████████████████████████████████ 0.1163 s  (96.9× slower)
+```
+
+| Benchmark Scenario | `aytgcalls 0.7.0` | `py-tgcalls 3.0.1` (`ntgcalls 3.0.7`) | Speedup / Notes |
+| :--- | :--- | :--- | :--- |
+| **Cold Import Time + RSS** | **`0.3623 s`** / `89.70 MB` | `0.3746 s` / **`82.61 MB`** | **`aytgcalls` faster import** |
+| **Media Probe / Validation (MP3)** | **`0.0011 s`** | `0.1365 s` (`MediaStream` default)<br>`0.0877 s` (`video_flags=IGNORE`)<br>`0.0001 s` (raw `AudioStream(WAV)`) | **`aytgcalls` 124× faster** than default `MediaStream` |
+| **Cold `play()` MP3 → 200ms Audio** | **`0.0014 s`** (`0.0005 s` return) | `0.1651 s` (`MediaStream` default)<br>`0.1146 s` (`video_flags=IGNORE`) | **`aytgcalls` 117.9× faster** (default) / **81.9×** (`IGNORE`) |
+| **MP4 720p Video+Audio Start** | **`0.0037 s`** (`0.0019 s` return) | `0.2387 s` (`0.1905 s` prep) | **`aytgcalls` 64.5× faster** |
+| **HTTP URL Stream → 200ms Audio** | **`0.0612 s`** | `0.1238 s` (`video_flags=IGNORE`) | **`aytgcalls` 2.0× faster** |
+| **Track Switch (`replace=True`)** | **`0.0018 s`** | `0.1155 s` (`video_flags=IGNORE`) | **`aytgcalls` 64.2× faster** |
+| **Queue `skip()`** | **`0.0011 s`** | *(no built-in queue)* | **`1.1 ms` built-in queue skip** |
+| **Seek (`15s` jump on MP3)** | **`0.0012 s`** | `0.1163 s` (`-ss 15`, `IGNORE`) | **`aytgcalls` 96.9× faster** |
+| **Full 30s Pipeline (1,500 frames)**<br>*(decode + gain + encode/push)* | `0.1871 s` wall (`vol=100%`)<br>`0.2384 s` wall (`vol=80%` `numpy`) | **`0.0944 s`** wall (`ffmpeg`→`ntgcalls`)<br>`0.0784 s` Python CPU | `ntgcalls` C++ ~2.0× faster sustained throughput |
+| **10 Concurrent `play()` Calls** | **`0.3760 s` wall**<br>`0.3898 s` CPU / `122.97 MB` RSS | `0.6002 s` wall (`MediaStream` default)<br>**`0.1898 s` CPU** / **`101.27 MB` RSS** | **`aytgcalls` 1.60× faster startup**; `ntgcalls` ~2× lower Python CPU |
+
+<details>
+<summary><strong>📊 Scope &amp; How to Reproduce Locally</strong></summary>
+
+- Tests measure local client, media validation, transport prepare, decode/encode throughput, and multi-call startup without live Telegram SFU network round-trip latency.
+- Why `aytgcalls` is so much faster on `play()` / `skip()` / `seek()`: `py-tgcalls`'s `MediaStream.check_stream()` spawns `ffprobe -h full`, `ffprobe`, and `ffmpeg -h full` on every play unless you manually build raw `AudioStream(WAV)` descriptors; `aytgcalls` decodes in-process via PyAV (`libav`), reuses DTLS certs, pools HTTP sessions, and pre-resolves queued tracks.
+- Where `py-tgcalls` (`ntgcalls`) still wins: heavy sustained encoding across 50+ simultaneous VCs in a single Python process (because `ntgcalls` runs WebRTC in C++ threads outside the Python GIL).
+
+```bash
+python examples/scripts/benchmark_vs_pytgcalls.py \
+    --ay-python /path/to/venv_ay/bin/python \
+    --py-python /path/to/venv_py/bin/python
+```
+
+</details>
 
 ---
 
-## Table of contents
+## Feature Comparison
 
-- [Features](#features)
-- [How it works](#how-it-works)
-- [Why you need two accounts](#why-you-need-two-accounts)
-- [Installation](#installation)
-- [Generating a STRING_SESSION](#generating-a-string_session)
-- [YouTube & JioSaavn Streaming](#youtube--jiosaavn-streaming)
-- [Quick start](#quick-start)
-- [Three usage styles](#three-usage-styles)
-  - [AyClient — one class, everything](#ayclient--one-class-everything)
-  - [AyFac — factory for many chats](#ayfac--factory-for-many-chats)
-  - [AyCall — one call, full control](#aycall--one-call-full-control)
-- [API reference](#api-reference)
-- [The queue](#the-queue)
-- [Events](#events)
-- [Video / screen sharing](#video--screen-sharing)
-- [Bot command surface](#bot-command-surface)
-- [Configuration](#configuration)
-- [Error handling](#error-handling)
-- [Verifying it works](#verifying-it-works-on-a-vps)
-- [Troubleshooting](#troubleshooting)
-- [What's implemented, what's not](#whats-implemented-whats-not)
-- [Development](#development)
-- [License](#license)
+| Feature | `aytgcalls 0.7.0` | `py-tgcalls 3.0.1` |
+| :--- | :---: | :---: |
+| **Zero C++ ABI / Segfault Risk** | ✅ Pure Python + `PyAV` + `aiortc` | ❌ `136 MB` C++ `ntgcalls.so` |
+| **In-Process Zero-Subprocess Decode** | ✅ `PyAVDecoder` + `PyAVVideoDecoder` | ❌ Spawns `ffprobe` + `ffmpeg` |
+| **Built-in Queue, History, Loop & Shuffle** | ✅ `TrackQueue` + gapless advance | ❌ DIY in bot code |
+| **One-Line YouTube & JioSaavn Search** | ✅ `yt:...` (`aytube`) & `saavn:...` | ⚠️ `yt-dlp` subprocess only |
+| **Real-Time Audio DSP Filters (`8D`, `Bass`, `Karaoke`)** | ✅ `AudioFilter` (NumPy `< 0.05 ms/frame`) | ❌ Manual FFmpeg filter restart |
+| **One-Call Audio + Video (`video=True`)** | ✅ Synced Audio + Video + `seek()` | ✅ `MediaStream` |
+| **Cover Art / Image Looping as Video** | ✅ Built-in (`.png`/`.jpg`/`.webp`) | ⚠️ Manual FFmpeg `-loop 1` |
+| **Channel Live Stream (`join_as="channel"`, `auto_start`)** | ✅ Native Layer 234 support | ✅ Supported |
+| **Layer 234 Live Chat (`SendGroupCallMessage`) & Recording** | ✅ Built-in on `AyClient` & `AyCall` | ❌ Raw MTProto needed |
+| **Receive Incoming Audio / P2P / RTMP** | ❌ Publish-only (by design) | ✅ Supported |
 
 ---
 
-## Features
+## Architecture
 
-- 🚀 **Native `aytube` YouTube Engine** — Lightning fast, pure-Python stream extractor and search resolver with instant audio playback (`yt:<query>` or direct YouTube URLs). Zero yt-dlp overhead!
-- 🎶 **Native `SaavnAPI` (JioSaavn) Engine** — Direct lossless 320kbps stream extraction with `saavn:<query>` or JioSaavn URLs.
-- 🎵 **Stream any audio format** FFmpeg understands — MP3, FLAC, OGG/Opus, WAV, AAC, M4A, MOV, MKV, remote HTTP(S) streams, Telegram voice notes, radio feeds.
-- 🎬 **Video & screen sharing** via crisp H.264 on presentation SSRC.
-- ⏯ **Full playback control** — play, pause, resume, skip, previous, replay, stop, seek, forward, rewind, loop (track / queue / shuffle / count).
-- 📜 **Near-gapless transitions** — the next track starts the moment the previous one hits EOF, maintaining the strict 20 ms WebRTC cadence.
-- 🧠 **Smart seeking & volume** — byte-offset seeks for self-framing formats, FFmpeg `-ss` for header-dependent ones, digital software volume control (0%–200%).
-- 🪄 **One-call automation** — `play()` auto-joins, auto-queues, and auto-leaves when the queue empties.
-- 🔁 **Auto-reconnect** with exponential backoff on SFU disconnects.
-- 🔇 **Server-side controls** — mute, unmute, volume through Telegram MTProto signaling.
-- 👥 **Participant inspection** — query live WebRTC RTP / ICE / DTLS stats.
-- 🪶 **Zero bloat & pure Python WebRTC** — built on modern `aiortc` and `kurigram`, completely eliminating `py-tgcalls` segfaults and C++ compilation nightmares.
-
-## How it works
-
-```
-chat_id
-   │  channels.getFullChannel / messages.getFullChat
-   ▼
-InputGroupCall ──► phone.joinGroupCall(params = {ssrc, ufrag, pwd, fingerprints})
-                              │
-                              ▼
-                   UpdateGroupCallConnection
-                   {transport:{…}, audio:{payload-types, rtp-hdrexts}}
-                              │
-   ┌──────────────────────────┴───────────────────────────────────────┐
-   │  ICE (controlling)  →  DTLS (client)  →  SRTP keys              │
-   └──────────────────────────┬───────────────────────────────────────┘
-                              ▼
- file/URL ─ FFmpeg ─► PCM s16le 48k/2 ─► ring buffer ─► gain ─► Opus 20 ms ─► RTP ─► SFU
+```mermaid
+flowchart LR
+    A["Group / Supergroup / Channel"] --> B["Kurigram Layer 234<br/>(discover + CreateGroupCall + join_as)"]
+    B --> C["Parallel Prepare<br/>(ICE Gather + Cached DTLS Cert)"]
+    C --> D["phone.JoinGroupCall → SFU"]
+    E["File / URL / Image / yt: / saavn:"] --> F["ResolutionCache +<br/>Pooled aiohttp"]
+    F --> G["In-Process PyAVDecoder<br/>(Audio 48kHz + Video yuv420p)"]
+    G --> H["NumPy DSP Filters<br/>+ Vectorized Volume"]
+    H --> I["aiortc ORTC<br/>Opus 20ms + H.264 SRTP/RTP"]
+    I --> D
 ```
 
-The full protocol write-up — including how the SSRC and Opus payload type are pinned, and
-why we can't use `RTCPeerConnection` directly — lives in [`PROTOCOL.md`](PROTOCOL.md).
+---
 
-## Why you need two accounts
+## Video & Real-Time DSP
 
-This is a Telegram limitation, not a library one: `phone.joinGroupCall` is **user-only**.
+### Video Presets, Pause & Cover Art
+```python
+from aytgcalls import VideoQuality, AudioQuality
 
-The standard pattern is a two-account setup:
+# Stream MP4 with both audio & video synced (including synced seek!)
+await client.play(chat_id, "movie.mp4", video=True, video_quality=VideoQuality.FHD_1080p)
+await client.seek(chat_id, 120)          # seeks both audio and video together
 
-| Account | Role |
-|---|---|
-| **User** ("assistant"), via `API_ID` + `API_HASH` + `STRING_SESSION` | Joins the call and streams media. **Required.** |
-| **Bot**, via `BOT_TOKEN` | Optional. Parses `/play`, `/skip`, etc. and dispatches to the assistant. Never touches the call. |
+# Or stream a static album cover PNG/JPG alongside audio!
+await client.play(chat_id, "song.mp3")
+await client.play_video(chat_id, "cover.jpg", quality=VideoQuality.HD_720p)
 
-`GroupCall` checks this at join time and raises `BotClientNotAllowed` if you hand it a
-bot session.
+await client.pause_video(chat_id)        # keeps presentation SSRC alive with black frames
+await client.resume_video(chat_id)
+await client.stop_video(chat_id)         # stops video; audio keeps playing
+```
+
+Presets available via `VideoQuality` (`"360p"`, `"480p"`, `"720p"`, `"1080p"`, `"source"`) and `AudioQuality` (`LOW` 48k, `MEDIUM` 64k, `HIGH` 96k, `STUDIO` 128k).
+
+### Real-Time NumPy DSP Filters
+Switch filters live mid-song with zero audio interruption or FFmpeg restarts:
+
+```python
+from aytgcalls import AudioFilter
+
+await client.set_filter(chat_id, AudioFilter.BASS_BOOST)   # warm low-end punch
+await client.set_filter(chat_id, AudioFilter.EIGHT_D)      # rotating 8D spatial audio
+await client.set_filter(chat_id, AudioFilter.KARAOKE)      # center vocal attenuation
+await client.set_filter(chat_id, AudioFilter.NIGHTCORE)    # bright & punchy
+await client.set_filter(chat_id, AudioFilter.TREBLE_BOOST) # crisp vocals
+await client.set_filter(chat_id, AudioFilter.SOFT)         # warm lo-fi tone
+await client.set_filter(chat_id, "none")                   # bypass (zero overhead)
+```
+
+---
+
+## Telegram Layer 234 & Channels
+
+`aytgcalls` tracks Kurigram's **MTProto Layer 234** schema (`phone.*` calls) with full support for **Channels, Supergroups, and Groups**:
+
+```python
+# 1. Stream into a Broadcast Channel AS the Channel itself (and auto-start the Live Stream!)
+await client.play(
+    "@your_channel",
+    "broadcast.mp3",
+    join_as="channel",
+    auto_start=True,
+)
+
+# 2. Telegram Layer 234 Live Chat, Invites, Settings & Recording
+await client.send_call_message("@your_channel", "Welcome to tonight's live stream! 🎙️")
+invite_link = await client.export_invite("@your_channel")
+await client.toggle_recording("@your_channel", start=True, video=True, title="Episode 12")
+await client.toggle_settings("@your_channel", join_muted=False, messages_enabled=True)
+await client.raise_hand("@your_channel", True)
+
+# 3. Inspect participants (works for PeerUser, PeerChannel & PeerChat!)
+members = await client.get_participants("@your_channel")
+
+# 4. End the live stream for everyone (admin only)
+await client.discard_call("@your_channel")
+```
+
+> **About Telegram Bot API (`BOT_TOKEN`) & Two-Account Architecture:**
+> Telegram restricts `phone.joinGroupCall` and WebRTC publishing to **user sessions** (`API_ID` + `API_HASH` + `STRING_SESSION`). Bots (`BOT_TOKEN`) cannot publish WebRTC audio/video directly — instead, use the standard two-account pattern in [`examples/bot_plus_assistant.py`](examples/bot_plus_assistant.py) where your Bot handles `/play`, `/filter`, `/video`, and inline keyboards while `AyClient` streams via your user assistant (or as the Channel via `join_as="channel"`).
+
+---
 
 ## Installation
 
-```bash
-pip install aytgcalls
-```
+<details>
+<summary><strong>📦 Install Options, Fork Cleanup &amp; System Packages</strong></summary>
 
-### Remove conflicting Pyrogram forks
-
-Kurigram is a maintained Pyrogram fork and **still imports as `pyrogram`**. If the real
-`pyrogram` or `pyrofork` is installed alongside it, the two packages overwrite each
-other's files and you get bizarre import errors. Clean them up first:
+### 1. Remove Conflicting Pyrogram Forks
+Kurigram imports as `pyrogram`. Uninstall `pyrogram`, `pyrofork`, or `py-tgcalls` before installing:
 
 ```bash
 pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
-pip install -U kurigram aytgcalls
+pip install -U "aytgcalls[all]"
 ```
 
-Recommended installation (with ultra-fast engines + tgcrypto):
+### 2. Optional Extras
+| Extra | Command | Includes |
+| :--- | :--- | :--- |
+| Core (with NumPy + PyAV) | `pip install aytgcalls` | `kurigram`, `aiortc`, `av`, `aiohttp`, `numpy` |
+| Speedups | `pip install "aytgcalls[fast]"` | `tgcrypto` + `uvloop` |
+| YouTube / JioSaavn | `pip install "aytgcalls[all]"` | `tgcrypto`, `uvloop`, `aytube`, `SaavnAPI`, `YouTubeMusic` |
+| Dev / Tests | `pip install -e ".[dev]"` | `pytest`, `pytest-asyncio`, `ruff`, `mypy` |
 
-```bash
-pip install "aytgcalls[all]"     # installs tgcrypto + aytube + SaavnAPI
-```
-
-Sanity-check the install:
-
-```bash
-python -c "import pyrogram; print(pyrogram.__version__)"   # should be a kurigram version
-python -c "import importlib.util; assert importlib.util.find_spec('tgcalls') is None; print('no py-tgcalls')"
-```
-
-### FFmpeg and libopus
-
+### 3. System Dependencies (`ffmpeg` &amp; `libopus`)
 ```bash
 # Debian / Ubuntu
 sudo apt update && sudo apt install -y ffmpeg libopus0
 
 # Fedora / RHEL
 sudo dnf install -y ffmpeg opus
-
-# macOS
-brew install ffmpeg opus
 ```
 
-Verify:
-
-```bash
-ffmpeg -version
-python -c "from aytgcalls.media.opus import opus_available; print('opus ✓' if opus_available() else 'opus ✗')"
-```
-
-If `ffmpeg` isn't on `PATH`, point at it explicitly:
-
-```bash
-export AYTGCALLS_FFMPEG=/usr/local/bin/ffmpeg
-```
-
-### Optional: YouTube / streaming sites
-
-For YouTube, SoundCloud, Vimeo, Twitch and similar, install `yt-dlp` and the helper
-package picks it up automatically:
-
-```bash
-pip install -U yt-dlp
-```
-
-AyCalls uses [`YouTubeMusic`](https://pypi.org/project/YouTubeMusic/) internally — it
-wraps `yt-dlp` with format selectors that always return direct progressive URLs, never
-HLS / DASH manifests.
-
-## Generating a STRING_SESSION
-
-Get `API_ID` / `API_HASH` from <https://my.telegram.org> → *API development tools*, then:
-
-```bash
-export API_ID=1234567
-export API_HASH=0123456789abcdef0123456789abcdef
-python examples/scripts/gen_session.py
-```
-
-Log in with the **phone number of a normal account** (not a bot). The script prints the
-session string once.
-
-> **Treat `STRING_SESSION` like a password.** Anyone with it has full access to that
-## YouTube & JioSaavn Streaming
-
-AyCalls features built-in high-performance music streaming engines with zero manual configuration required:
-
-### 1. YouTube via `aytube`
-Powered by the ultra-fast, pure-Python [`aytube`](https://pypi.org/project/aytube/) library. It extracts direct GoogleVideo audio streams and performs searches in milliseconds without heavy binary overhead:
-
-```python
-# Instant YouTube search & stream
-await client.play(chat_id, "yt:Alone Alan Walker")
-await client.play(chat_id, "youtube:Starboy The Weeknd")
-
-# Direct YouTube URLs (standard or shortened)
-await client.play(chat_id, "https://www.youtube.com/watch?v=1-xGerv5FOk")
-await client.play(chat_id, "https://youtu.be/1-xGerv5FOk")
-```
-
-### 2. JioSaavn via `SaavnAPI`
-Powered by [`SaavnAPI`](https://pypi.org/project/SaavnAPI/) for studio-grade 320 kbps AAC/M4A streams:
-
-```python
-# Direct JioSaavn search & play
-await client.play(chat_id, "saavn:Kesariya")
-await client.play(chat_id, "saavn:Tum Hi Ho")
-
-# Direct JioSaavn song URLs
-await client.play(chat_id, "https://www.jiosaavn.com/song/tum-hi-ho/BgwicBdfAQU")
-```
+</details>
 
 ---
 
-## Quick start
+## Three Usage Styles & API Reference
 
-```python
-import asyncio
-from aytgcalls import AyClient, AyCreds
+<details>
+<summary><strong>🧩 AyClient (Unified), AyFac (Multi-Chat Factory), AyCall (Single-Call)</strong></summary>
 
-async def main():
-    client = AyClient(AyCreds.from_env())
-    await client.start()
-
-    await client.play(-1001234567890, "song.mp3")    # auto-join + play
-    await asyncio.sleep(30)
-    await client.stop()
-
-asyncio.run(main())
-```
-
-That's it — one `play()` call handles join, queue, play, and auto-leave.
-
-## Three usage styles
-
-### AyClient — one class, everything
-
-The recommended entry point. One instance per bot, multiple voice chats:
-
+### 1. `AyClient` — one client, all chats
 ```python
 from aytgcalls import AyClient, AyCreds
 
-client = AyClient(AyCreds.from_env())
-await client.start()
-
-# every method takes chat_id first
-await client.play(chat_id, "song.mp3")          # auto-join + play or queue
-await client.pause(chat_id)
-await client.resume(chat_id)
-await client.skip(chat_id)
-await client.seek(chat_id, 45)
-await client.forward(chat_id, 10)
-await client.rewind(chat_id, 10)
-await client.volume(chat_id, 80)
-await client.mute(chat_id)
-await client.unmute(chat_id)
-await client.loop(chat_id, "queue")
-await client.shuffle(chat_id)
-await client.play_video(chat_id, "clip.mp4")
-
-# introspection
-print(client.position(chat_id))
-print(client.now_playing(chat_id))
-print(client.is_connected(chat_id))
-print(await client.get_participants(chat_id))   # who's in the call
-
-# lifecycle
-await client.end(chat_id)        # stop + leave this chat
-await client.stop()              # leave all + shutdown
+async with AyClient(AyCreds.from_env()) as client:
+    await client.play(chat_id, "song.mp3")
+    stats = await client.get_stats(chat_id)
+    print(f"join={stats.join_ms}ms, first_audio={stats.first_audio_ms}ms")
 ```
 
-`AyClient` wraps `AyFac` internally and mirrors every per-chat control. You can also pass
-in a pre-built Kurigram `Client` if you need more control over startup.
-
-### AyFac — factory for many chats
-
-For when you want the factory directly — useful if you already have a Kurigram client
-lying around:
-
+### 2. `AyFac` — attach your own Kurigram `Client`
 ```python
+from pyrogram import Client
 from aytgcalls import AyFac
 
-fac = AyFac(user_client)
-await fac.play(chat_id, "song.mp3")         # creates, joins, plays or queues
-await fac.pause(chat_id)
-await fac.skip(chat_id)
-await fac.volume(chat_id, 80)
-await fac.stop(chat_id)                     # stop + leave
-await fac.leave_all()                       # shutdown
+app = Client("assistant", api_id=..., api_hash=..., session_string=...)
+fac = AyFac(app)
+await app.start()
+await fac.play(chat_id, "song.mp3", video=False)
 ```
 
-### AyCall — one call, full control
-
-For a single persistent voice chat where you want the call object as the API:
-
+### 3. `AyCall` — direct single-call control & events
 ```python
 from aytgcalls import AyCall
 
-call = AyCall(user_client, chat_id)
-await call.play("song.mp3")                 # joins + plays
-await call.pause()
-await call.resume()
-await call.skip()
-await call.end()                            # stop + leave
-```
+call = AyCall(app, chat_id)
 
-## API reference
-
-All methods are available on `AyClient`, `AyFac` (with `chat_id` first), and `AyCall`
-(without `chat_id`). The table below shows the `AyClient` signature.
-
-### Playback
-
-```python
-await client.play(chat_id, source)              # join / play / queue, all automatic
-await client.play(chat_id, source, force=True)  # jump the queue
-await client.add(chat_id, source)               # alias for play()
-await client.pause(chat_id)
-await client.resume(chat_id)
-await client.stop_playback(chat_id)             # stop audio, stay in the call
-await client.stop(chat_id)                      # stop + leave (same as end)
-await client.end(chat_id)
-await client.previous(chat_id)
-await client.replay(chat_id)
-```
-
-`source` can be a local path, an `http(s)` URL, a Kurigram `Message`, or an `AudioSource`.
-
-### Seeking
-
-```python
-await client.seek(chat_id, 90)        # absolute seconds → returns where we landed
-await client.forward(chat_id, 10)     # skip forward (default 10s)
-await client.rewind(chat_id, 10)      # skip backward (default 10s, clamped at start)
-```
-
-### Queue
-
-```python
-await client.shuffle(chat_id)
-await client.clear_queue(chat_id)
-await client.remove(chat_id, 2)       # drop the track at index 2
-await client.move(chat_id, 4, 0)      # move index 4 to the front
-await client.loop(chat_id, "off")     # "off" | "track" | "queue" | "shuffle"
-await client.loop(chat_id, 3)         # repeat current track 3 more times
-await client.loop(chat_id)            # read current mode
-```
-
-### Volume
-
-```python
-await client.volume(chat_id, 80)      # local gain, 0..200 (%)
-await client.mute(chat_id)            # server-side
-await client.unmute(chat_id)          # server-side
-```
-
-### Video
-
-```python
-await client.play_video(chat_id, "clip.mp4")   # stream video
-await client.stop_video(chat_id)               # stop video, audio continues
-```
-
-### Introspection
-
-```python
-client.now_playing(chat_id)           # TrackInfo: title, state, position, duration…
-client.position(chat_id)              # current playback position (seconds)
-client.duration(chat_id)              # track duration (None for live)
-client.volume(chat_id)                # current volume setting
-client.playback_state(chat_id)        # PlaybackState: PLAYING | PAUSED | IDLE…
-client.is_connected(chat_id)          # whether we're in the voice chat
-client.get_call(chat_id)              # underlying GroupCall, or None
-await client.get_stats(chat_id)       # CallStats: packets, bytes, frames, ICE state…
-await client.get_participants(chat_id)# list of participants
-client.active_calls                   # dict of all joined calls
-len(client)                           # number of active calls
-```
-
-### Join / leave
-
-```python
-await client.join(chat_id)            # join without playing
-await client.leave(chat_id)           # leave this chat
-await client.set_title(chat_id, "Late night 🎧")   # rename the voice chat
-```
-
-## The queue
-
-```python
-from aytgcalls import AyLoop
-
-await call.queue.add("a.mp3")
-await call.queue.add("b.mp3", position=0)         # insert at the front
-await call.queue.extend(["c.mp3", "https://example.com/d.mp3"])
-await call.queue.remove(1)
-await call.queue.clear()
-await call.queue.shuffle()
-await call.queue.move(2, 0)
-
-call.queue.current            # AudioSource | None
-call.queue.items              # tuple of upcoming tracks
-call.queue.history            # recently finished tracks
-await call.queue.next()       # advance (respects loop mode)
-await call.queue.previous()   # step back through history
-
-await call.loop(3)                  # repeat the current track 3 more times
-await call.loop("track")            # forever
-await call.loop("queue")            # whole queue
-await call.loop("shuffle")          # shuffle + keep looping
-await call.loop("off")
-```
-
-`loop()` accepts a count, a `LoopMode`, or any friendly word (`one`, `song`, `all`,
-`playlist`, `repeat`, `shuffle`, `off`), so a chat command can be forwarded straight to
-it. After `loop(3)` plays the track three more times the mode falls back to `off` on
-its own.
-
-`play()` returns `(track, started_now)` so a bot can reply either "playing" or "queued
-at #3" without tracking state itself. When a track ends the next one starts on its own.
-
-Transitions are near-gapless: the next FFmpeg process starts the moment the previous one
-hits EOF, feeding the same ring buffer, so the 20 ms RTP cadence never breaks.
-
-## Events
-
-```python
 @call.on_stream_end
-async def _(call, source, reason):
-    # reason: FINISHED | FAILED | STOPPED | TIMEOUT
-    print("finished", source.display_name, reason.value)
+async def _(c, source, reason):
+    print("ended:", source.display_name, reason.value)
 
-@call.on_disconnect
-async def _(call, reason):
-    # reason: REQUESTED | CALL_ENDED | KICKED | TRANSPORT_FAILED | SFU_TIMEOUT | QUEUE_FINISHED
-    print("disconnected", reason.value)
+await call.play("song.mp3")
 ```
 
-## Video / screen sharing
+### Core Methods on `AyClient`
+- **Playback:** `play(chat_id, source, *, force=False, video=False, video_quality="720p", join_as=None, auto_start=None)`, `pause()`, `resume()`, `skip()`, `previous()`, `stop_playback()`, `end_call()`, `leave_all()`
+- **Seeking & Volume:** `seek(chat_id, secs)`, `forward()`, `rewind()`, `replay()`, `volume(chat_id, 0..200)`, `set_filter(chat_id, AudioFilter.BASS_BOOST)`
+- **Queue:** `remove()`, `move()`, `shuffle()`, `clear_queue()`, `loop("off"|"track"|"queue"|"shuffle"|n)`
+- **Video:** `play_video(chat_id, source, quality=VideoQuality.HD_720p)`, `pause_video()`, `resume_video()`, `stop_video()`, `is_playing_video()`
+- **Telegram Layer 234 & Moderation:** `mute()`, `unmute()`, `raise_hand()`, `set_title()`, `send_call_message()`, `export_invite()`, `toggle_recording()`, `toggle_settings()`, `discard_call()`, `get_participants()`, `get_stats()`
 
-```python
-await call.play_video("clip.mp4")       # stream a video file
-await call.stop_video()                 # stop video, audio continues
-await call.play("song.mp3")             # audio keeps going
-```
+</details>
 
-The video track is encoded to H.264 by FFmpeg and sent on the dedicated presentation
-SSRC (`ssrc-groups`). Requires Telegram's presentation join path.
+---
 
-## Bot command surface
+## Configuration & Troubleshooting
 
-See [`examples/bot_plus_assistant.py`](examples/bot_plus_assistant.py) for a complete
-command set using `AyFac`:
-
-```
-/play <file|url>   or reply to a voice/audio message
-/pause  /resume  /skip  /previous  /replay  /stop  /end
-/seek <secs>  /forward [secs]  /rewind [secs]
-/volume <0-200>  /mute  /unmute
-/loop <n|track|queue|shuffle|off>
-/remove <idx>  /move <from> <to>
-/now   /queue   /participants
-```
-
-There is no `/join` and no `/add` — `/play` covers both.
-
-## Configuration
+<details>
+<summary><strong>⚙️ AyConfig Options &amp; Environment Variables</strong></summary>
 
 ```python
 from aytgcalls import AyConfig
 
 config = AyConfig(
-    ffmpeg_path="ffmpeg",
-    opus_bitrate=96_000,      # 64–128 kbps is Telegram's comfortable range
-    buffer_ms=400,            # jitter buffer depth
-    prefetch_ms=200,          # buffered before the first frame is released
+    # Engine & Speed (v0.7.0 defaults)
+    in_process_decoder=True,       # PyAV in-process decoder (fallback: ffmpeg)
+    reuse_dtls_certificate=True,   # cache DTLS certificate across joins
+    url_cache_ttl=900.0,           # cache resolved yt:/saavn: URLs (seconds)
+    prefetch_next=True,            # pre-resolve queued tracks in background
+    # Audio / Transport
+    opus_bitrate=96_000,
+    buffer_ms=400,
+    prefetch_ms=100,
     volume=100,
-    ice_servers=(),           # Telegram's SFU is ICE-lite on a public IP; STUN not needed
-    connect_timeout=20.0,
-    keepalive_interval=10.0,  # phone.checkGroupCall
-    auto_reconnect=True,
-    reconnect_max_attempts=8,
+    # Automation & Channels
+    auto_join=True,
+    auto_start=False,              # create VC / live stream if none is running
+    start_scheduled=False,         # auto-start scheduled calls
+    default_join_as=None,          # "self", "channel", "@username", or chat_id
+    auto_leave=True,
+    auto_leave_delay=3.0,
 )
-call = AyCall(client, config=config)
 ```
 
-Everything is also readable from the environment:
-
-| Variable | Meaning |
+| Environment Variable | Meaning |
 |---|---|
-| `API_ID`, `API_HASH`, `STRING_SESSION` | user session (required) |
-| `BOT_TOKEN` | optional command bot |
-| `AYTGCALLS_FFMPEG` | path to the ffmpeg binary |
-| `AYTGCALLS_OPUS_BITRATE` | Opus bitrate in bits/s |
-| `AYTGCALLS_BUFFER_MS`, `AYTGCALLS_PREFETCH_MS` | buffering |
-| `AYTGCALLS_VOLUME` | initial volume percent |
-| `AYTGCALLS_ICE_SERVERS` | comma-separated STUN/TURN URLs |
-| `AYTGCALLS_CONNECT_TIMEOUT`, `AYTGCALLS_KEEPALIVE_INTERVAL` | timeouts |
-| `AYTGCALLS_DEBUG=1` | verbose logging with redacted signaling JSON |
+| `API_ID`, `API_HASH`, `STRING_SESSION` | User assistant credentials (required) |
+| `BOT_TOKEN` | Optional command bot token |
+| `AYTGCALLS_FFMPEG` | Custom `ffmpeg` binary path |
+| `AYTGCALLS_OPUS_BITRATE`, `AYTGCALLS_VOLUME` | Audio bitrate &amp; initial volume |
+| `AYTGCALLS_BUFFER_MS`, `AYTGCALLS_PREFETCH_MS` | Ring buffer &amp; prefetch depth |
+| `AYTGCALLS_ICE_SERVERS`, `AYTGCALLS_CONNECT_TIMEOUT` | Optional STUN/TURN &amp; timeout |
+| `AYTGCALLS_DEBUG=1` | Redacted signaling &amp; pipeline debug logs |
 
-```python
-from aytgcalls import enable_debug
-enable_debug()
-```
+</details>
 
-### Automation you can turn off
-
-```python
-AyConfig(
-    auto_join=True,          # play() joins by itself
-    auto_leave=True,         # leave when the queue runs out
-    auto_leave_delay=3.0,    # grace period, so a quick next request keeps the call
-)
-```
-
-The grace period matters: if a user queues another song within `auto_leave_delay`, the
-pending leave is cancelled and the call stays up.
-
-## Error handling
-
-```
-AytgcallsError
-├── BotClientNotAllowed          a bot session was used
-├── GroupCallNotFound            no active voice chat in that chat
-├── NotInGroup                   the account cannot access the chat
-├── AlreadyJoined / NotJoined
-├── AlreadyPlaying / NotPlaying
-├── InvalidAudioSource / MediaSourceError
-├── FFmpegError / FFmpegNotInstalled
-├── OpusError
-├── TransportError
-│   ├── ICEFailed
-│   └── DTLSHandshakeFailed
-└── TelegramCallError            wraps DATA_JSON_INVALID, GROUPCALL_INVALID,
-                                 GROUPCALL_FORBIDDEN, CHAT_ADMIN_REQUIRED,
-                                 GROUPCALL_SSRC_DUPLICATE_MUCH, JOIN_AS_PEER_INVALID
-```
-
-`TelegramCallError` attaches a plain-English explanation to every known RPC error id:
-
-```python
-from aytgcalls.exceptions import AytgcallsError
-
-try:
-    await client.play(chat_id, "song.mp3")
-except AytgcallsError as exc:
-    await message.reply(f"❌ {exc}")
-```
-
-## Verifying it works on a VPS
+<details>
+<summary><strong>🛠️ Troubleshooting &amp; VPS Live Check</strong></summary>
 
 ```bash
-export API_ID=... API_HASH=... STRING_SESSION=...
-export TEST_CHAT_ID=-1001234567890         # a chat with a RUNNING voice chat
+export API_ID=... API_HASH=... STRING_SESSION=... TEST_CHAT_ID=-1001234567890
 python examples/scripts/live_check.py
 ```
 
-It joins, streams a tone, asserts that RTP packets actually left the host at the
-expected 50 packets/second, prints the stats, and leaves cleanly. Exit code 0 = pass.
+- **No audio heard, `packets_sent` rising:** Assistant is server-side muted. Promote or unmute it (`await client.unmute(chat_id)`).
+- **`ICEFailed`:** Outbound UDP (typically 40000–65535) to Telegram media servers is blocked by a firewall.
+- **`GroupCallNotFound`:** No active VC in that chat — start one or pass `auto_start=True` / `AyConfig(auto_start=True)`.
+- **`ImportError` mentioning `pyrogram`:** Uninstall `pyrogram` / `pyrofork` and reinstall `kurigram`.
 
-```
-✅ preflight: ffmpeg, libopus, no py-tgcalls
-✅ user session: id=… @…
-✅ joined. ssrc=1735203981
-✅ ICE=completed  DTLS=connected
-   packets_sent=601 (+600)  bytes=147840  frames=600 silence=3 underruns=3
-✅ RTP is flowing at the expected 20 ms cadence
-✅ real audio frames (not silence) reached the encoder
-✅ left cleanly
-```
+</details>
 
-## Troubleshooting
+---
 
-**Nobody can hear anything, but `packets_sent` keeps rising.**
-The media path is fine; you're almost certainly *server-side muted*. In a group where
-members join muted, an admin must unmute the assistant, or the account needs speaking
-rights. Watch the logs for `Server-side muted with can_self_unmute=False`. You can also
-try `await call.mute(False)`.
-
-**`ICEFailed: ICE did not connect`.**
-Outbound UDP is blocked. Telegram's media servers need arbitrary outbound UDP (ports
-vary, commonly 40000–65535) to `91.108.x.x` / `149.154.x.x`. Cloud firewalls that only
-allow TCP will fail here. There's no TCP fallback in this package.
-
-**`DTLSHandshakeFailed`.**
-ICE succeeded but the handshake didn't. Usually a stale call — leave, wait a few
-seconds, rediscover and rejoin (`auto_reconnect=True` does this for you). Also check
-your clock is correct — certificate validity is time-sensitive.
-
-**`CHAT_ADMIN_REQUIRED`.**
-The account lacks rights for that action. Promote the assistant, or ask an admin to
-allow members to speak.
-
-**`GROUPCALL_SSRC_DUPLICATE_MUCH`.**
-A previous session never left cleanly. AyCalls picks a fresh SSRC per join; wait a few
-seconds and retry.
-
-**`FFmpegNotInstalled`.**
-`apt install ffmpeg`, or set `AYTGCALLS_FFMPEG=/path/to/ffmpeg`.
-
-**`GroupCallNotFound`.**
-The voice chat isn't running (or is scheduled for later). AyCalls joins existing calls;
-it doesn't create them.
-
-**Choppy audio / lots of `underruns` in the stats.**
-Increase `buffer_ms` / `prefetch_ms`, especially for remote URLs on a slow link.
-
-**`ImportError` mentioning `pyrogram`.**
-Two forks are installed at once. See
-[Remove conflicting Pyrogram forks](#remove-conflicting-pyrogram-forks).
-
-**`TransportError: … RTMP/stream broadcast`.**
-Those calls don't accept WebRTC publishers at all — you'd have to push to the RTMP URL
-from `phone.getGroupCallStreamRtmpUrl`. See `PROTOCOL.md` §7.
-
-## What's implemented, what's not
-
-Implemented:
-
-- Discovery, join, keepalive, leave, mute/unmute, volume, update handling, reconnect
-- One-call automation: `play()` auto-joins, auto-queues, the call auto-leaves when the
-  queue empties
-- Full playback control: play / pause / resume / skip / previous / replay / stop / end,
-  seek / forward / rewind, loop (count / track / queue / shuffle), live position + duration
-- Telegram voice notes and audio messages as sources (downloaded and cleaned up for you)
-- JSON ⇄ SDP bridge (both directions, round-trip tested)
-- ICE (controlling) + DTLS-SRTP (client) + RTP with pinned SSRC and the SFU's payload type
-- FFmpeg → PCM → ring buffer → gain → Opus 20 ms → paced RTP
-- Queue with loop / shuffle / history, near-gapless transitions, deterministic teardown
-- Video / screen sharing via presentation SSRC (H.264, FFmpeg-encoded)
-- Participant listing and voice-chat renaming
-
-Deliberately not implemented:
-
-- **Receiving** other participants' audio (we publish only)
-- **RTMP / stream-mode** calls (detected and rejected with a clear error)
-- **E2E conference calls** (`public_key` / `block` arguments of `phone.joinGroupCall`)
-
-## Development
+## Development & Tests
 
 ```bash
-git clone https://github.com/Sinchu-xD/aytgcalls.git
-cd aytgcalls
-pip install -e ".[dev]"
-pytest -q          # 274 tests, no network required
-ruff check .
+git clone https://github.com/Sinchu-xD/AyCalls.git
+cd AyCalls
+pip install -e ".[dev,all]"
+pytest -q --ignore=examples/tests/test_youtube.py   # 289 offline tests pass
+ruff check aytgcalls
 mypy aytgcalls
 ```
 
-Two of the test modules go further than unit tests:
+---
 
-- `examples/tests/test_loopback.py` stands up a second aiortc peer locally, serialises
-  its parameters into exactly the JSON shape Telegram sends, and runs a real
-  ICE + DTLS-SRTP + Opus RTP session against it.
-- `examples/tests/test_integration.py` drives the **public API** — `play()` →
-  `pause` / `resume` / `skip` / `volume` → `leave()` — against a fake Kurigram client
-  that returns real TL objects and hands off to that local peer. It asserts the far end
-  decodes 48 kHz audio, that `phone.checkGroupCall` keepalives run, that
-  `phone.leaveGroupCall` gets our SSRC, and that no tasks or FFmpeg processes leak.
-
-What neither can prove is that Telegram's *production* SFU accepts the join payload —
-that's what `examples/scripts/live_check.py` is for.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+<div align="center">
+  <strong>MIT License</strong> — see <a href="LICENSE">LICENSE</a> · Built by <a href="https://github.com/Sinchu-xD">Sinchu-xD</a>
+</div>

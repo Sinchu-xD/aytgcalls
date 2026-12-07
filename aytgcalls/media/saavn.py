@@ -6,6 +6,7 @@ import logging
 from urllib.parse import urlparse
 
 from ..types import AudioSource, SourceKind
+from .cache import get_resolution_cache
 
 logger = logging.getLogger("media.saavn")
 
@@ -37,8 +38,13 @@ def is_saavn_source(source: str) -> bool:
         return False
 
 
-async def resolve_saavn(source: str) -> AudioSource | None:
-    """Resolve a JioSaavn URL or 'saavn:<query>' to a direct 320kbps CDN stream."""
+async def resolve_saavn(source: str, *, cache_ttl: float | None = None) -> AudioSource | None:
+    """Resolve a JioSaavn URL or 'saavn:<query>' to a direct 320kbps CDN stream (with TTL cache)."""
+    cache_key = f"saavn:{source.strip().lower()}"
+    cache = get_resolution_cache()
+    if (cached := cache.get(cache_key)) is not None:
+        return cached
+
     if not SAAVN_API_AVAILABLE():
         logger.debug("SaavnAPI (JioSaavn) is not installed; cannot resolve %r", source)
         return None
@@ -79,13 +85,15 @@ async def resolve_saavn(source: str) -> AudioSource | None:
 
         logger.info("Resolved Saavn %r -> %s", source, display_title)
 
-        return AudioSource(
+        resolved = AudioSource(
             uri=media_url,
             kind=SourceKind.URL,
             title=display_title,
             start_at=0.0,
             byte_offset=0,
         )
+        cache.put(cache_key, resolved, ttl=cache_ttl)
+        return resolved
     except Exception as exc:
         logger.warning("SaavnAPI failed to resolve %r: %s", source, exc)
         return None
