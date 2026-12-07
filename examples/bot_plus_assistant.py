@@ -58,7 +58,8 @@ bot = Client(
     in_memory=True,
 )
 
-ay = GroupCallFactory(assistant)
+# Passing ``bot=bot`` lets ``ay.play()`` auto-join the assistant into groups & channels via invite link.
+ay = GroupCallFactory(assistant, bot=bot)
 _CHAT_SCOPE = filters.group | filters.channel
 _CUSTOM_CHANNELS: dict[int, int | str] = {}
 _DOWNLOAD_DIR = tempfile.mkdtemp(prefix="aybot_media_")

@@ -453,3 +453,94 @@ async def test_telegram_downloader_accepts_ogg_and_octet_stream_media(tmp_path: 
     track = await downloader.resolve(doc_msg)
     assert track.uri == str(sample)
     assert track.title == "track.mp3"
+
+
+async def test_ensure_assistant_in_chat_and_auto_join_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    from types import SimpleNamespace
+
+    from aytgcalls import AyFac, NotInGroup, ensure_assistant_in_chat
+
+    class UserNotParticipant(Exception):
+        pass
+
+    class InviteRequestSent(Exception):
+        pass
+
+    class FakeAssistant:
+        def __init__(self) -> None:
+            self.me = SimpleNamespace(id=777, is_bot=False)
+            self.joined_targets: list[str] = []
+            self.member_status: str | None = None
+
+        async def get_chat_member(self, chat_id: int | str, user_id: int | str) -> object:
+            if self.member_status is None:
+                raise UserNotParticipant("USER_NOT_PARTICIPANT")
+            return SimpleNamespace(status=self.member_status)
+
+        async def join_chat(self, target: str) -> None:
+            self.joined_targets.append(target)
+            self.member_status = "member"
+
+    class FakeBot:
+        def __init__(self) -> None:
+            self.exported: list[int | str] = []
+            self.approved: list[tuple[int | str, int]] = []
+            self.unbanned: list[tuple[int | str, int]] = []
+
+        async def get_chat(self, chat_id: int | str) -> object:
+            return SimpleNamespace(id=chat_id, username=None, invite_link=None)
+
+        async def export_chat_invite_link(self, chat_id: int | str) -> str:
+            self.exported.append(chat_id)
+            return "https://t.me/+secretInvite"
+
+        async def approve_chat_join_request(self, chat_id: int | str, user_id: int) -> None:
+            self.approved.append((chat_id, user_id))
+
+        async def unban_chat_member(self, chat_id: int | str, user_id: int) -> None:
+            self.unbanned.append((chat_id, user_id))
+
+    assistant = FakeAssistant()
+    bot = FakeBot()
+
+    # Private chat: assistant missing -> bot exports invite link -> assistant joins.
+    joined = await ensure_assistant_in_chat(assistant, -100555, bot=bot)  # type: ignore[arg-type]
+    assert joined is True
+    assert assistant.joined_targets == ["https://t.me/+secretInvite"]
+    assert bot.exported == [-100555]
+
+    # Cached verified state skips redundant checks.
+    assert await ensure_assistant_in_chat(assistant, -100555, bot=bot) is False  # type: ignore[arg-type]
+
+    # Public @username chat works even without bot.
+    pub_assistant = FakeAssistant()
+    assert await ensure_assistant_in_chat(pub_assistant, "@publicchannel") is True  # type: ignore[arg-type]
+    assert pub_assistant.joined_targets == ["@publicchannel"]
+
+    # InviteRequestSent auto-approves via bot, and banned assistant gets unbanned by bot.
+    req_assistant = FakeAssistant()
+    req_bot = FakeBot()
+
+    async def req_join(target: str) -> None:
+        if not req_bot.approved:
+            raise InviteRequestSent("INVITE_REQUEST_SENT")
+
+    req_assistant.join_chat = req_join  # type: ignore[method-assign]
+    req_assistant.member_status = "banned"
+    assert (
+        await ensure_assistant_in_chat(req_assistant, -100888, bot=req_bot)  # type: ignore[arg-type]
+        is True
+    )
+    assert req_bot.unbanned == [(-100888, 777)]
+    assert req_bot.approved == [(-100888, 777)]
+
+    # AyFac propagates bot into GroupCall, and NotInGroup retries after auto-join.
+    fac = AyFac(FakeAssistant(), bot=FakeBot())  # type: ignore[arg-type]
+    call = fac.create(-100999)
+    assert call._bot is fac.bot  # noqa: SLF001
+
+    # Banned without bot raises NotInGroup.
+    banned_only = FakeAssistant()
+    banned_only.member_status = "banned"
+    with pytest.raises(NotInGroup, match="banned"):
+        await ensure_assistant_in_chat(banned_only, -100777)  # type: ignore[arg-type]

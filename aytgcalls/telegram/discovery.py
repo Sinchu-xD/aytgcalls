@@ -6,6 +6,7 @@ method needs. It is ``None`` when no voice chat is running.
 
 from __future__ import annotations
 
+import contextlib
 import random
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -22,9 +23,249 @@ logger = get_logger("telegram.discovery")
 __all__ = [
     "DiscoveredCall",
     "discover_group_call",
+    "ensure_assistant_in_chat",
+    "invalidate_verified_chat",
     "resolve_join_as_peer",
     "resolve_linked_chat",
 ]
+
+_VERIFIED_CHATS: set[tuple[int, int | str]] = set()
+
+_MISSING_MEMBER_ERRORS = frozenset(
+    {
+        "UserNotParticipant",
+        "ChannelPrivate",
+        "ChannelInvalid",
+        "PeerIdInvalid",
+        "ChatIdInvalid",
+    }
+)
+_BANNED_ERRORS = frozenset({"UserBannedInChannel", "ChatWriteForbidden"})
+
+
+def _error_tag(exc: BaseException) -> str:
+    return type(exc).__name__
+
+
+def invalidate_verified_chat(assistant: Client, chat_id: int | str) -> None:
+    """Drop cached membership verification for ``(assistant, chat_id)``."""
+    _VERIFIED_CHATS.discard((id(assistant), chat_id))
+
+
+async def _get_assistant_id(assistant: Client) -> int | None:
+    me = getattr(assistant, "me", None)
+    uid = getattr(me, "id", None)
+    if uid is not None:
+        return int(uid)
+    get_me = getattr(assistant, "get_me", None)
+    if callable(get_me):
+        with contextlib.suppress(Exception):
+            me = await get_me()
+            uid = getattr(me, "id", None)
+            if uid is not None:
+                return int(uid)
+    return None
+
+
+async def _export_invite_link(bot: Client, chat_id: int | str, cached_chat: Any = None) -> str | None:
+    existing = getattr(cached_chat, "invite_link", None)
+    if existing:
+        return str(existing)
+    export_fn = getattr(bot, "export_chat_invite_link", None)
+    if callable(export_fn):
+        with contextlib.suppress(Exception):
+            link = await export_fn(chat_id)
+            if link:
+                return str(link)
+    create_fn = getattr(bot, "create_chat_invite_link", None)
+    if callable(create_fn):
+        with contextlib.suppress(Exception):
+            created = await create_fn(chat_id)
+            link = getattr(created, "invite_link", None)
+            if link:
+                return str(link)
+    return None
+
+
+async def _join_via_target(
+    assistant: Client,
+    chat_id: int | str,
+    target: str,
+    *,
+    bot: Client | None,
+    assistant_id: int | None,
+) -> bool:
+    """Attempt ``assistant.join_chat(target)``, approving join requests via ``bot`` if needed."""
+    try:
+        await assistant.join_chat(target)
+        _VERIFIED_CHATS.add((id(assistant), chat_id))
+        logger.info("Assistant auto-joined %s via %s", chat_id, target)
+        return True
+    except Exception as exc:
+        tag = _error_tag(exc)
+        msg = str(exc)
+        if tag == "UserAlreadyParticipant" or "USER_ALREADY_PARTICIPANT" in msg:
+            _VERIFIED_CHATS.add((id(assistant), chat_id))
+            return False
+        if tag == "InviteRequestSent" or "INVITE_REQUEST_SENT" in msg:
+            approve = getattr(bot, "approve_chat_join_request", None) if bot is not None else None
+            if callable(approve) and assistant_id is not None:
+                await approve(chat_id, assistant_id)
+                _VERIFIED_CHATS.add((id(assistant), chat_id))
+                logger.info("Assistant join request auto-approved in %s", chat_id)
+                return True
+            raise NotInGroup(
+                f"Join request sent for assistant in {chat_id!r}, but could not auto-approve."
+            ) from exc
+        if tag in _BANNED_ERRORS or "USER_BANNED_IN_CHANNEL" in msg:
+            raise NotInGroup(
+                f"Assistant is banned in {chat_id!r}; unban the assistant account first."
+            ) from exc
+        raise
+
+
+async def ensure_assistant_in_chat(
+    assistant: Client,
+    chat_id: int | str,
+    *,
+    bot: Client | None = None,
+    force_check: bool = False,
+) -> bool:
+    """Ensure ``assistant`` is a member of ``chat_id`` (group, supergroup, or channel).
+
+    When ``assistant`` is missing, joins automatically using the public ``@username`` or an
+    invite link exported via ``bot`` (and approves pending join requests when ``bot`` is admin).
+
+    :returns: ``True`` if the assistant joined during this call, ``False`` if already a member
+        (or if this minimal client mock has no ``join_chat`` / ``get_chat_member`` methods).
+    :raises NotInGroup: assistant cannot join (banned, missing bot invite rights, etc.).
+    """
+    cache_key = (id(assistant), chat_id)
+    if not force_check and cache_key in _VERIFIED_CHATS:
+        return False
+
+    join_fn = getattr(assistant, "join_chat", None)
+    get_member_fn = getattr(assistant, "get_chat_member", None)
+    if not callable(join_fn) and bot is None:
+        return False
+
+    assistant_id = await _get_assistant_id(assistant)
+    cached_chat: Any = None
+    already_member = False
+    is_banned = False
+
+    if callable(get_member_fn):
+        try:
+            member = await get_member_fn(chat_id, assistant_id or "me")
+            status = getattr(member, "status", None)
+            status_str = str(getattr(status, "value", status) or "").lower()
+            if status_str in {"banned", "kicked"}:
+                is_banned = True
+            elif status_str not in {"left", "none"}:
+                already_member = True
+        except Exception as exc:
+            tag = _error_tag(exc)
+            msg = str(exc)
+            if tag in _MISSING_MEMBER_ERRORS or any(
+                k in msg for k in ("USER_NOT_PARTICIPANT", "CHANNEL_PRIVATE", "PEER_ID_INVALID")
+            ):
+                already_member = False
+            elif tag == "ChatAdminRequired" and bot is not None and assistant_id is not None:
+                bot_member_fn = getattr(bot, "get_chat_member", None)
+                if callable(bot_member_fn):
+                    try:
+                        bmember = await bot_member_fn(chat_id, assistant_id)
+                        bstatus = getattr(bmember, "status", None)
+                        bstatus_str = str(getattr(bstatus, "value", bstatus) or "").lower()
+                        if bstatus_str in {"banned", "kicked"}:
+                            is_banned = True
+                        elif bstatus_str not in {"left", "none"}:
+                            already_member = True
+                    except Exception:
+                        already_member = False
+            else:
+                already_member = False
+
+    if already_member:
+        _VERIFIED_CHATS.add(cache_key)
+        return False
+
+    if is_banned:
+        unban_fn = getattr(bot, "unban_chat_member", None) if bot is not None else None
+        if callable(unban_fn) and assistant_id is not None:
+            try:
+                await unban_fn(chat_id, assistant_id)
+            except Exception as exc:
+                raise NotInGroup(
+                    f"Assistant is banned in {chat_id!r} and bot failed to unban: {exc}"
+                ) from exc
+        else:
+            raise NotInGroup(
+                f"Assistant is banned in {chat_id!r}; unban it or give the bot ban rights."
+            )
+
+    if not callable(join_fn):
+        return False
+
+    username: str | None = None
+    if isinstance(chat_id, str) and not chat_id.lstrip("-").isdigit():
+        username = chat_id
+    elif bot is not None and callable(getattr(bot, "get_chat", None)):
+        with contextlib.suppress(Exception):
+            cached_chat = await bot.get_chat(chat_id)
+            uname = getattr(cached_chat, "username", None)
+            if uname:
+                username = str(uname)
+
+    if username:
+        try:
+            return await _join_via_target(
+                assistant, chat_id, username, bot=bot, assistant_id=assistant_id
+            )
+        except NotInGroup:
+            raise
+        except Exception as exc:
+            logger.debug("Public username join failed for %r (%s): %s", chat_id, username, exc)
+            if bot is None:
+                raise NotInGroup(
+                    f"Assistant could not join public chat {chat_id!r}: {exc}"
+                ) from exc
+
+    if bot is None:
+        raise NotInGroup(
+            f"Assistant is not in {chat_id!r}. Pass bot=... to AyFac/AyClient or add the "
+            "assistant account to the group/channel."
+        )
+
+    invite_link = await _export_invite_link(bot, chat_id, cached_chat=cached_chat)
+    if not invite_link:
+        raise NotInGroup(
+            f"Assistant is not in {chat_id!r} and bot could not export an invite link "
+            "(ensure bot has Invite Users admin permission)."
+        )
+
+    try:
+        return await _join_via_target(
+            assistant, chat_id, invite_link, bot=bot, assistant_id=assistant_id
+        )
+    except NotInGroup:
+        raise
+    except Exception as exc:
+        tag = _error_tag(exc)
+        if tag == "InviteHashExpired" or "INVITE_HASH_EXPIRED" in str(exc):
+            fresh_link = await _export_invite_link(bot, chat_id, cached_chat=None)
+            if fresh_link and fresh_link != invite_link:
+                try:
+                    return await _join_via_target(
+                        assistant, chat_id, fresh_link, bot=bot, assistant_id=assistant_id
+                    )
+                except NotInGroup:
+                    raise
+                except Exception as retry_exc:
+                    raise NotInGroup(
+                        f"Assistant failed to join {chat_id!r} with fresh invite link: {retry_exc}"
+                    ) from retry_exc
+        raise NotInGroup(f"Assistant failed to join {chat_id!r}: {exc}") from exc
 
 
 @dataclass
@@ -68,17 +309,30 @@ def _to_bot_api_channel_id(raw_id: int) -> int:
     return raw_id if raw_id < 0 else int(f"-100{raw_id}")
 
 
-async def resolve_linked_chat(client: Client, chat_id: int | str) -> int:
+async def resolve_linked_chat(
+    client: Client, chat_id: int | str, *, bot: Client | None = None
+) -> int:
     """Resolve the linked channel (or linked discussion group) ID for ``chat_id``.
 
     For a supergroup with a linked channel, returns the channel's ``-100...`` chat ID so
     commands like ``/chplay`` in a group can immediately play in its linked channel.
+    Falls back to ``bot.get_chat(chat_id)`` when ``assistant`` has not joined the group yet.
 
-    :raises NotInGroup: ``chat_id`` cannot be resolved by this client.
+    :raises NotInGroup: ``chat_id`` cannot be resolved by this client or bot.
     :raises GroupCallNotFound: ``chat_id`` has no linked channel or discussion group.
     """
     pyrogram = import_pyrogram()
     raw, errors = pyrogram.raw, pyrogram.errors
+
+    for helper in (bot, client):
+        get_chat = getattr(helper, "get_chat", None) if helper is not None else None
+        if callable(get_chat):
+            with contextlib.suppress(Exception):
+                chat = await get_chat(chat_id)
+                linked = getattr(chat, "linked_chat", None)
+                linked_obj_id = getattr(linked, "id", None)
+                if linked_obj_id is not None:
+                    return int(linked_obj_id)
 
     try:
         peer = await client.resolve_peer(chat_id)
@@ -103,17 +357,6 @@ async def resolve_linked_chat(client: Client, chat_id: int | str) -> int:
             raise TelegramCallError(
                 f"Fetching linked chat for {chat_id!r} failed", rpc_error=exc
             ) from exc
-
-    get_chat = getattr(client, "get_chat", None)
-    if callable(get_chat):
-        try:
-            chat = await get_chat(chat_id)
-            linked = getattr(chat, "linked_chat", None)
-            linked_obj_id = getattr(linked, "id", None)
-            if linked_obj_id is not None:
-                return int(linked_obj_id)
-        except Exception:
-            pass
 
     raise GroupCallNotFound(
         f"Chat {chat_id!r} has no linked channel or discussion group."

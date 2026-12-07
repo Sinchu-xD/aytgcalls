@@ -59,10 +59,12 @@ class AyClient:
         self,
         client: "Client | None" = None,
         *,
+        bot: "Client | None" = None,
         credentials: TelegramCredentials | None = None,
         config: CallConfig | None = None,
     ) -> None:
         self._client = client
+        self._bot = bot
         self._credentials = credentials or TelegramCredentials.from_env()
         self._config = config or CallConfig()
         self._factory: GroupCallFactory | None = None
@@ -75,7 +77,7 @@ class AyClient:
             self._client = build_user_client(self._credentials)
         if not getattr(self._client, "is_connected", False):
             await self._client.start()
-        self._factory = GroupCallFactory(self._client, config=self._config)
+        self._factory = GroupCallFactory(self._client, bot=self._bot, config=self._config)
         logger.info("AyClient started (session=%s)", getattr(getattr(self._client, "me", None), "id", "?"))
 
     async def stop(self, chat_id: int | str | None = None) -> bool | None:

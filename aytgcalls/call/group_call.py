@@ -21,6 +21,7 @@ from ..config import CallConfig
 from ..exceptions import (
     AlreadyJoined,
     AytgcallsError,
+    NotInGroup,
     NotJoined,
     TelegramCallError,
     TransportError,
@@ -32,7 +33,13 @@ from ..media.volume import telegram_volume
 from ..player.player import Player
 from ..player.queue import TrackQueue
 from ..telegram.client import ensure_user_session
-from ..telegram.discovery import DiscoveredCall, discover_group_call, resolve_join_as_peer
+from ..telegram.discovery import (
+    DiscoveredCall,
+    discover_group_call,
+    ensure_assistant_in_chat,
+    invalidate_verified_chat,
+    resolve_join_as_peer,
+)
 from ..telegram.signaling import GroupCallSignaling
 from ..telegram.updates import CallUpdateEvent, GroupCallUpdateRouter
 from ..transport.sdp import parse_join_response
@@ -74,10 +81,12 @@ class GroupCall:
         client: Client,
         chat_id: int | str | None = None,
         *,
+        bot: Client | None = None,
         config: CallConfig | None = None,
         queue: TrackQueue | None = None,
     ) -> None:
         self.client = client
+        self._bot = bot
         self.config = config or CallConfig()
         self.stats = CallStats()
 
@@ -230,32 +239,53 @@ class GroupCall:
             )
             self._transport = transport
             prepare_task = asyncio.create_task(transport.prepare())
+            effective_auto_start = (
+                self.config.auto_start if auto_start is None else auto_start
+            )
+            effective_start_scheduled = (
+                self.config.start_scheduled if start_scheduled is None else start_scheduled
+            )
             try:
-                self._discovered, payload = await asyncio.gather(
-                    discover_group_call(
-                        self.client,
-                        chat_id,
-                        auto_start=(
-                            self.config.auto_start if auto_start is None else auto_start
+                if self.config.auto_join_chat:
+                    await ensure_assistant_in_chat(self.client, chat_id, bot=self._bot)
+
+                async def _discover_and_connect() -> None:
+                    self._discovered, payload = await asyncio.gather(
+                        discover_group_call(
+                            self.client,
+                            chat_id,
+                            auto_start=effective_auto_start,
+                            start_scheduled=effective_start_scheduled,
+                            title=title,
                         ),
-                        start_scheduled=(
-                            self.config.start_scheduled
-                            if start_scheduled is None
-                            else start_scheduled
-                        ),
-                        title=title,
-                    ),
-                    prepare_task,
-                )
-                assert self._discovered is not None
-                self._join_as = (
-                    await resolve_join_as_peer(
-                        self.client, self._discovered.peer, effective_join_as
+                        prepare_task,
                     )
-                    if effective_join_as is not None
-                    else None
-                )
-                await self._connect(transport, payload)
+                    assert self._discovered is not None
+                    self._join_as = (
+                        await resolve_join_as_peer(
+                            self.client, self._discovered.peer, effective_join_as
+                        )
+                        if effective_join_as is not None
+                        else None
+                    )
+                    await self._connect(transport, payload)
+
+                try:
+                    await _discover_and_connect()
+                except (NotInGroup, TelegramCallError) as exc:
+                    err_text = str(exc).upper()
+                    should_retry = isinstance(exc, NotInGroup) or any(
+                        token in err_text
+                        for token in ("USER_NOT_PARTICIPANT", "CHANNEL_PRIVATE", "GROUPCALL_FORBIDDEN")
+                    )
+                    if not (self.config.auto_join_chat and should_retry):
+                        raise
+                    invalidate_verified_chat(self.client, chat_id)
+                    if not await ensure_assistant_in_chat(
+                        self.client, chat_id, bot=self._bot, force_check=True
+                    ):
+                        raise
+                    await _discover_and_connect()
             except BaseException:
                 if not prepare_task.done():
                     prepare_task.cancel()

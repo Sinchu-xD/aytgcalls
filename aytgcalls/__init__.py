@@ -104,6 +104,10 @@ def __getattr__(name: str) -> object:
         from .telegram.discovery import resolve_linked_chat
 
         return resolve_linked_chat
+    if name == "ensure_assistant_in_chat":
+        from .telegram.discovery import ensure_assistant_in_chat
+
+        return ensure_assistant_in_chat
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -133,6 +137,7 @@ __all__ = [
     "AyClient",
     "Player",
     "TrackQueue",
+    "ensure_assistant_in_chat",
     "resolve_linked_chat",
     # config
     "CallConfig",

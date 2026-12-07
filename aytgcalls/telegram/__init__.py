@@ -4,6 +4,7 @@ from .client import build_user_client, ensure_user_session, import_pyrogram
 from .discovery import (
     DiscoveredCall,
     discover_group_call,
+    ensure_assistant_in_chat,
     resolve_join_as_peer,
     resolve_linked_chat,
 )
@@ -16,6 +17,7 @@ __all__ = [
     "import_pyrogram",
     "DiscoveredCall",
     "discover_group_call",
+    "ensure_assistant_in_chat",
     "resolve_join_as_peer",
     "resolve_linked_chat",
     "GroupCallSignaling",

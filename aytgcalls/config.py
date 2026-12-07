@@ -158,6 +158,9 @@ class CallConfig:
     # --- automation ----------------------------------------------------------
     #: ``play()`` joins the voice chat by itself when it is not joined yet.
     auto_join: bool = True
+    #: Automatically join the Telegram group/channel via username or ``bot`` invite link
+    #: when the assistant is not a member yet.
+    auto_join_chat: bool = True
     #: Automatically create/start the voice chat or channel live stream if none is active.
     auto_start: bool = False
     #: Automatically start a scheduled voice chat when joining.

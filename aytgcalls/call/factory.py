@@ -34,8 +34,15 @@ __all__ = ["GroupCallFactory", "AyFac"]
 class GroupCallFactory:
     """Creates and tracks one :class:`GroupCall` per chat."""
 
-    def __init__(self, client: Client, *, config: CallConfig | None = None) -> None:
+    def __init__(
+        self,
+        client: Client,
+        *,
+        bot: Client | None = None,
+        config: CallConfig | None = None,
+    ) -> None:
         self.client = client
+        self.bot = bot
         self.config = config or CallConfig()
         self._calls: dict[int | str, GroupCall] = {}
         self._lock = asyncio.Lock()
@@ -72,7 +79,7 @@ class GroupCallFactory:
 
     def create(self, chat_id: int | str, *, config: CallConfig | None = None) -> GroupCall:
         """Create (but do not join) a call object for ``chat_id``."""
-        call = GroupCall(self.client, chat_id, config=config or self.config)
+        call = GroupCall(self.client, chat_id, bot=self.bot, config=config or self.config)
 
         @call.on_disconnect
         async def _drop(closed: GroupCall, reason: Any) -> None:
@@ -101,7 +108,7 @@ class GroupCallFactory:
 
     async def resolve_linked_chat(self, chat_id: int | str) -> int:
         """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
-        return await _resolve_linked_chat(self.client, chat_id)
+        return await _resolve_linked_chat(self.client, chat_id, bot=self.bot)
 
     # -- the one-liner ------------------------------------------------------------------
 
