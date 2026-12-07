@@ -249,9 +249,6 @@ class GroupCall:
                 self.config.start_scheduled if start_scheduled is None else start_scheduled
             )
             try:
-                if self.config.auto_join_chat:
-                    await ensure_assistant_in_chat(self.client, chat_id, bot=self._bot)
-
                 async def _discover_and_connect() -> None:
                     self._discovered, payload = await asyncio.gather(
                         discover_group_call(
@@ -260,6 +257,7 @@ class GroupCall:
                             auto_start=effective_auto_start,
                             start_scheduled=effective_start_scheduled,
                             title=title,
+                            enrich=effective_start_scheduled,
                         ),
                         prepare_task,
                     )
@@ -418,7 +416,20 @@ class GroupCall:
         if is_telegram_media(source):
             source = await self._downloader.resolve(source)
 
-        await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
+        if (
+            not self._joined.is_set()
+            and not video
+            and source is not None
+            and (chat_id is not None or self._chat_id is not None)
+            and self.config.auto_join
+        ):
+            # Overlap source resolution (e.g. JioSaavn/YouTube lookup) with VC join RTT.
+            _, source = await asyncio.gather(
+                self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start),
+                self.player._resolve_source(source),
+            )
+        else:
+            await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
         self._cancel_auto_leave()
 
         if self.player.state.is_active and not force:
@@ -807,7 +818,7 @@ class GroupCall:
 
     async def _stop_keepalive(self) -> None:
         task, self._keepalive_task = self._keepalive_task, None
-        if task is not None and not task.done():
+        if task is not None and not task.done() and task is not asyncio.current_task():
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
                 await task
@@ -916,10 +927,10 @@ class GroupCall:
         transport, self._transport = self._transport, None
         if transport is not None:
             await transport.close()
-        self._joined.clear()
         if not self.config.auto_reconnect:
             await self.leave(reason=reason)
             return
+        self._joined.clear()
         await self._fire_disconnect(reason)
         self._reconnect.start()
 

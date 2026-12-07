@@ -383,6 +383,7 @@ async def discover_group_call(
     auto_start: bool = False,
     start_scheduled: bool = False,
     title: str | None = None,
+    enrich: bool = True,
 ) -> DiscoveredCall:
     """Resolve ``chat_id`` (group, supergroup, or channel) and return its active :class:`DiscoveredCall`.
 
@@ -467,18 +468,19 @@ async def discover_group_call(
         is_channel=isinstance(peer, raw.types.InputPeerChannel),
     )
 
-    # Enrich with live state; failure here is non-fatal.
-    try:
-        state = await client.invoke(
-            raw.functions.phone.GetGroupCall(call=input_call, limit=1)
-        )
-        call = state.call
-        discovered.participants_count = getattr(call, "participants_count", 0) or 0
-        discovered.is_scheduled = getattr(call, "schedule_date", None) is not None
-        discovered.is_rtmp = bool(getattr(call, "rtmp_stream", False))
-        discovered.title = getattr(call, "title", None)
-    except errors.RPCError as exc:
-        logger.debug("phone.getGroupCall enrichment failed (non-fatal): %s", exc)
+    # Enrich with live state only when requested (saves a full MTProto RTT on fast joins).
+    if enrich or start_scheduled:
+        try:
+            state = await client.invoke(
+                raw.functions.phone.GetGroupCall(call=input_call, limit=1)
+            )
+            call = state.call
+            discovered.participants_count = getattr(call, "participants_count", 0) or 0
+            discovered.is_scheduled = getattr(call, "schedule_date", None) is not None
+            discovered.is_rtmp = bool(getattr(call, "rtmp_stream", False))
+            discovered.title = getattr(call, "title", None)
+        except errors.RPCError as exc:
+            logger.debug("phone.getGroupCall enrichment failed (non-fatal): %s", exc)
 
     if discovered.is_scheduled:
         if start_scheduled:

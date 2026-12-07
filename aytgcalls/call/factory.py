@@ -22,6 +22,7 @@ from ..media.cache import get_resolution_cache
 from ..media.filters import AudioFilter
 from ..telegram.discovery import clear_verified_chats
 from ..telegram.discovery import resolve_linked_chat as _resolve_linked_chat
+from ..transport.webrtc import get_cached_certificate
 from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo, VideoQuality
 from .group_call import GroupCall
 
@@ -48,6 +49,8 @@ class GroupCallFactory:
         self.config = config or CallConfig()
         self._calls: dict[int | str, GroupCall] = {}
         self._lock = asyncio.Lock()
+        if self.config.reuse_dtls_certificate:
+            get_cached_certificate()
 
     @property
     def calls(self) -> dict[int | str, GroupCall]:
