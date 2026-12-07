@@ -5,39 +5,57 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "aytgcalls"
 version = "0.7.0"
-description = "Ultra-fast Telegram voice chat audio & video streaming library powered by in-process PyAV, WebRTC, Kurigram, aytube & SaavnAPI."
+description = "Ultra-fast Telegram Group & Channel Voice/Video streaming engine (117x faster play() than py-tgcalls) powered by in-process PyAV, aiortc WebRTC, Kurigram Layer 234, NumPy Live DSP, aytube & SaavnAPI."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "aytgcalls contributors" }]
 keywords = [
     "telegram",
+    "telegram-bot",
+    "telegram-voice-chat",
+    "telegram-group-call",
+    "telegram-video-chat",
+    "telegram-music-bot",
+    "telegram-live-stream",
+    "channel-live-stream",
+    "telegram-streaming",
+    "telegram-vc",
     "voice-chat",
+    "voice-chat-bot",
+    "voicechat",
     "group-call",
     "webrtc",
     "kurigram",
-    "opus",
-    "aiortc",
     "pyrogram",
-    "telethon",
     "py-tgcalls",
     "pytgcalls",
+    "pytgcalls-alternative",
     "tgcalls",
+    "ntgcalls",
+    "ntgcalls-alternative",
+    "aiortc",
+    "pyav",
+    "ffmpeg",
+    "opus",
+    "h264",
+    "uvloop",
+    "numpy",
+    "asyncio",
     "musicbot",
-    "telegram-music-bot",
+    "music-bot",
     "vcbot",
-    "telegram-vc",
+    "tgvc",
     "aytube",
     "saavn",
     "jiosaavn",
     "youtube-stream",
     "audio-streaming",
     "video-streaming",
-    "ffmpeg",
-    "voice-chat-bot",
-    "tgvc",
-    "voicechat",
-    "telegram-streaming",
+    "audio-filters",
+    "dsp",
+    "8d-audio",
+    "bass-boost",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -85,7 +103,9 @@ dev = [
 
 [project.urls]
 Homepage = "https://github.com/Sinchu-xD/aytgcalls"
+Repository = "https://github.com/Sinchu-xD/aytgcalls"
 Documentation = "https://github.com/Sinchu-xD/aytgcalls#readme"
+PyPI = "https://pypi.org/project/aytgcalls/"
 Issues = "https://github.com/Sinchu-xD/aytgcalls/issues"
 
 [tool.setuptools.packages.find]
