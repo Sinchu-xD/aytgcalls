@@ -15,6 +15,7 @@ import contextlib
 import json
 import time
 from collections.abc import Awaitable, Callable
+from dataclasses import replace as dataclass_replace
 from typing import TYPE_CHECKING, Any
 
 from ..config import CallConfig
@@ -964,10 +965,10 @@ class GroupCall:
         return self._ping_ms
 
     async def get_stats(self) -> CallStats:
-        """Refresh and return transport statistics (RTP packets sent, ICE/DTLS state)."""
+        """Refresh and return a point-in-time snapshot of transport statistics."""
         if self._transport is not None:
             await self._transport.refresh_stats()
-        return self.stats
+        return dataclass_replace(self.stats)
 
     async def get_participants(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Return a list of participants in the voice chat.

@@ -339,24 +339,30 @@ class TelegramTransport:
         assert self._video_track is not None
         assert self.video_ssrc is not None
 
-        video_pt = 102  # Telegram's canonical H.264 payload type
+        h264 = response.h264
+        video_pt = h264.id
+        params: dict[str, int | str | None] = dict(h264.parameters)
+        params.setdefault("packetization-mode", "1")
+        params.setdefault("profile-level-id", "42e01f")
+        params.setdefault("level-asymmetry-allowed", "1")
         codec = RTCRtpCodecParameters(
             mimeType="video/H264",
             clockRate=90000,
             channels=0,
             payloadType=video_pt,
-            parameters={
-                "packetization-mode": "1",
-                "profile-level-id": "42e01f",
-                "level-asymmetry-allowed": "1",
-            },
+            parameters=params,
         )
+        video_extensions = [
+            RTCRtpHeaderExtensionParameters(id=ext.id, uri=ext.uri)
+            for ext in response.video_header_extensions
+            if ext.uri in SUPPORTED_HEADER_EXTENSIONS
+        ]
 
         sender = RTCRtpSender(self._video_track, self._dtls)
         sender._ssrc = self.video_ssrc
         parameters = RTCRtpSendParameters(
             codecs=[codec],
-            headerExtensions=[],
+            headerExtensions=video_extensions,
             muxId="1",
             rtcp=RTCRtcpParameters(cname="aytgcalls-video", ssrc=self.video_ssrc, mux=True),
             encodings=[RTCRtpEncodingParameters(ssrc=self.video_ssrc, payloadType=video_pt)],
@@ -396,17 +402,24 @@ class TelegramTransport:
         asyncio.ensure_future(_apply())
 
     async def refresh_stats(self) -> CallStats:
-        """Pull ``packetsSent`` / ``bytesSent`` from the RTP sender(s)."""
+        """Pull ``packetsSent`` / ``bytesSent`` from the active RTP sender(s)."""
+        total_packets = 0
+        total_bytes = 0
+        saw_stat = False
         for sender in (self._audio_sender, self._video_sender):
             if sender is not None:
                 try:
                     report = await sender.getStats()
                     for entry in report.values():
                         if getattr(entry, "type", "") == "outbound-rtp":
-                            self._stats.packets_sent = int(getattr(entry, "packetsSent", 0))
-                            self._stats.bytes_sent = int(getattr(entry, "bytesSent", 0))
+                            total_packets += int(getattr(entry, "packetsSent", 0))
+                            total_bytes += int(getattr(entry, "bytesSent", 0))
+                            saw_stat = True
                 except Exception as exc:
                     logger.debug("getStats() failed: %s", exc)
+        if saw_stat:
+            self._stats.packets_sent = total_packets
+            self._stats.bytes_sent = total_bytes
         self._stats.ice_state = self.ice_state
         self._stats.dtls_state = self.dtls_state
         return self._stats

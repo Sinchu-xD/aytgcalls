@@ -59,13 +59,16 @@ class AyClient:
 
     def __init__(
         self,
-        client: "Client | None" = None,
+        client: "Client | TelegramCredentials | None" = None,
         *,
         bot: "Client | None" = None,
         credentials: TelegramCredentials | None = None,
         config: CallConfig | None = None,
     ) -> None:
-        self._client = client
+        if isinstance(client, TelegramCredentials):
+            credentials = client
+            client = None
+        self._client: "Client | None" = client
         self._bot = bot
         self._credentials = credentials or TelegramCredentials.from_env()
         self._config = config or CallConfig()

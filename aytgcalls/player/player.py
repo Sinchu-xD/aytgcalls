@@ -80,6 +80,7 @@ __all__ = ["Player", "AyPlayer"]
 StreamEndCallback = Callable[[AudioSource, StreamEndReason], Awaitable[None] | None]
 
 _FRAME_SECONDS = FRAME_MS / 1000.0
+_PYAV_HTTPS_SUPPORTED: bool = True
 
 
 class Player:
@@ -235,34 +236,39 @@ class Player:
             task.add_done_callback(_log_task_exception)
 
     async def _resolve_source(self, source: Any) -> AudioSource:
-        """Resolve any raw query/URL/path into a playable :class:`AudioSource`."""
+        """Resolve any raw query/URL/path (or queued AudioSource) into a playable :class:`AudioSource`."""
         ttl = self.config.url_cache_ttl
-        if isinstance(source, str) and is_saavn_source(source):
-            resolved_saavn = await resolve_saavn(source, cache_ttl=ttl)
+        query_text: str | None = (
+            source.uri
+            if isinstance(source, AudioSource) and not source.uri.startswith(("http://", "https://"))
+            else (source if isinstance(source, str) else None)
+        )
+        if query_text is not None and is_saavn_source(query_text):
+            resolved_saavn = await resolve_saavn(query_text, cache_ttl=ttl)
             if resolved_saavn is None:
-                raise MediaSourceError(f"Could not resolve JioSaavn track: {source!r}")
+                raise MediaSourceError(f"Could not resolve JioSaavn track: {query_text!r}")
             return resolved_saavn
 
-        if isinstance(source, str) and is_youtube_query(source):
-            resolved_yt = await search_aytube(source, cache_ttl=ttl)
+        if query_text is not None and is_youtube_query(query_text):
+            resolved_yt = await search_aytube(query_text, cache_ttl=ttl)
             if resolved_yt is None:
                 raise MediaSourceError(
-                    f"Could not resolve YouTube query {source!r} (check cookies or network)."
+                    f"Could not resolve YouTube query {query_text!r} (check cookies or network)."
                 )
             logger.info("Resolved via aytube search: %s", resolved_yt.display_name)
             return resolved_yt
 
-        if isinstance(source, str) and _is_plain_song_query(source):
-            resolved_plain = await search_aytube(f"yt:{source}", cache_ttl=ttl)
+        if query_text is not None and _is_plain_song_query(query_text):
+            resolved_plain = await search_aytube(f"yt:{query_text}", cache_ttl=ttl)
             if resolved_plain is not None:
                 logger.info("Resolved song query via aytube: %s", resolved_plain.display_name)
                 return resolved_plain
-            resolved_saavn = await resolve_saavn(f"saavn:{source}", cache_ttl=ttl)
+            resolved_saavn = await resolve_saavn(f"saavn:{query_text}", cache_ttl=ttl)
             if resolved_saavn is not None:
                 logger.info("Resolved song query via JioSaavn: %s", resolved_saavn.display_name)
                 return resolved_saavn
             raise MediaSourceError(
-                f"Could not resolve song query {source!r} (no stream found on YouTube/JioSaavn)."
+                f"Could not resolve song query {query_text!r} (no stream found on YouTube/JioSaavn)."
             )
 
         track = validate_source(source)
@@ -549,15 +555,20 @@ class Player:
 
     async def _resolve_video_source(self, source: Any, *, start_at: float = 0.0) -> AudioSource:
         ttl = self.config.url_cache_ttl
-        if isinstance(source, str) and is_youtube_query(source):
-            resolved = await search_aytube(source, audio_only=False, cache_ttl=ttl)
+        query_text: str | None = (
+            source.uri
+            if isinstance(source, AudioSource) and not source.uri.startswith(("http://", "https://"))
+            else (source if isinstance(source, str) else None)
+        )
+        if query_text is not None and is_youtube_query(query_text):
+            resolved = await search_aytube(query_text, audio_only=False, cache_ttl=ttl)
             if resolved is None:
-                raise MediaSourceError(f"Could not resolve YouTube video query: {source!r}")
+                raise MediaSourceError(f"Could not resolve YouTube video query: {query_text!r}")
             return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
-        if isinstance(source, str) and _is_plain_song_query(source):
-            resolved = await search_aytube(f"yt:{source}", audio_only=False, cache_ttl=ttl)
+        if query_text is not None and _is_plain_song_query(query_text):
+            resolved = await search_aytube(f"yt:{query_text}", audio_only=False, cache_ttl=ttl)
             if resolved is None:
-                raise MediaSourceError(f"Could not resolve video query: {source!r}")
+                raise MediaSourceError(f"Could not resolve video query: {query_text!r}")
             return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         track = validate_source(source)
         if track.kind is SourceKind.URL and is_ytdlp_url(track.uri):
@@ -777,11 +788,20 @@ class Player:
             return False
         if self.config.fetch_urls_with_python and source.kind is SourceKind.URL:
             return False
+        if source.kind is SourceKind.URL and source.uri.startswith("https://") and not _PYAV_HTTPS_SUPPORTED:
+            return False
         return True
 
     async def _start_decoder(self, source: AudioSource) -> FFmpegProcess | PyAVDecoder:
-        use_python_http = self.config.fetch_urls_with_python
-        if self._can_use_pyav(source):
+        global _PYAV_HTTPS_SUPPORTED
+        use_python_http = self.config.fetch_urls_with_python or (
+            source.kind is SourceKind.URL
+            and (
+                "googlevideo.com" in source.uri
+                or (source.uri.startswith("https://") and not _PYAV_HTTPS_SUPPORTED)
+            )
+        )
+        if self._can_use_pyav(source) and not use_python_http:
             decoder = PyAVDecoder(
                 source,
                 chunk_size=BYTES_PER_FRAME,
@@ -795,6 +815,8 @@ class Player:
             except Exception as exc:
                 logger.debug("PyAV decoder fallback to ffmpeg for %s: %s", source.display_name, exc)
                 if source.kind is SourceKind.URL:
+                    if source.uri.startswith("https://") and "Input/output error" in str(exc):
+                        _PYAV_HTTPS_SUPPORTED = False
                     use_python_http = True
 
         binary = self.config.resolve_ffmpeg()

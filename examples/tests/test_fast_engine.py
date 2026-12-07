@@ -374,10 +374,12 @@ async def test_player_resolves_saavn_and_yt_error_clarity(monkeypatch: pytest.Mo
     with pytest.raises(MediaSourceError, match="Could not resolve YouTube query"):
         await player._resolve_source("yt:SomeMissingQuery")  # noqa: SLF001
 
-    # Plain song name queries (no yt:/saavn: prefix) try YouTube then fall back to Saavn.
+    # Plain song name queries AND queued AudioSource("saavn:...") resolve cleanly.
     plain_resolved = await player._resolve_source("Kesariya")  # noqa: SLF001
     assert plain_resolved.title == "Kesariya"
     assert plain_resolved.uri == "https://cdn.example/kesariya.mp3"
+    queued_saavn = await player._resolve_source(AudioSource.from_any("saavn:Kesariya"))  # noqa: SLF001
+    assert queued_saavn.uri == "https://cdn.example/kesariya.mp3"
 
     # Explicit file paths still raise InvalidAudioSource instead of searching online.
     from aytgcalls.exceptions import InvalidAudioSource
@@ -567,6 +569,7 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
         JoinResponse,
         TransportDescription,
         join_response_to_sdp,
+        parse_join_response,
     )
     from aytgcalls.types import BYTES_PER_FRAME
 
@@ -605,7 +608,7 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
     assert rc.get("k") is not None
     clear_cache()
 
-    # 3. Multi-stream SDP emits single a=group:BUNDLE 0 1 instead of duplicate lines.
+    # 3. Multi-stream SDP emits single a=group:BUNDLE 0 1, and H264 PT is parsed dynamically.
     sdp = join_response_to_sdp(
         JoinResponse(
             transport=TransportDescription(
@@ -616,6 +619,23 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
     )
     assert "a=group:BUNDLE 0 1" in sdp
     assert sdp.count("a=group:BUNDLE") == 1
+    parsed_sfu = parse_join_response(
+        {
+            "transport": {
+                "ufrag": "u",
+                "pwd": "p",
+                "fingerprints": [{"hash": "sha-256", "fingerprint": "AA:BB", "setup": "passive"}],
+            },
+            "video": {
+                "payload-types": [
+                    {"id": 100, "name": "VP8", "parameters": []},
+                    {"id": 102, "name": "VP9", "parameters": []},
+                    {"id": 104, "name": "H264", "parameters": []},
+                ]
+            },
+        }
+    )
+    assert parsed_sfu.h264.id == 104
 
     # 4. Stale self-left SSRC is ignored while matching self SSRC leaves; on_participant_update fires.
     fake_user = SimpleNamespace(me=SimpleNamespace(id=42, is_bot=False))
@@ -674,9 +694,14 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
     assert got == frame_bytes
     await player.close()
 
-    # 7. AyClient exposes py-tgcalls ergonomics (cpu_usage, time, ping, clear_cache).
+    # 7. AyClient exposes ergonomics and accepts positional AyCreds.
     assert isinstance(AyClient.cpu_usage(), float)
     AyFac.clear_cache()
+    from aytgcalls import AyCreds
+
+    creds_client = AyClient(AyCreds(api_id=123, api_hash="abc", session_string="xyz"))
+    assert creds_client._client is None  # noqa: SLF001
+    assert creds_client._credentials.api_id == 123  # noqa: SLF001
 
     # 8. Queued resolution failure in _reader_loop emits StreamEndReason.ERROR and advances cleanly.
     async def fake_saavn_none(source: str, *, cache_ttl: float | None = None) -> None:

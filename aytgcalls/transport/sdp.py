@@ -209,12 +209,18 @@ class PayloadType:
 
     @classmethod
     def from_json(cls, data: dict[str, Any]) -> PayloadType:
+        raw_params = data.get("parameters")
+        params_dict = (
+            {str(k): str(v) for k, v in raw_params.items()}
+            if isinstance(raw_params, dict)
+            else {}
+        )
         return cls(
             id=_as_int(data.get("id")),
             name=_as_str(data.get("name")),
             clockrate=_as_int(data.get("clockrate"), SAMPLE_RATE),
             channels=_as_int(data.get("channels"), 1),
-            parameters={str(k): str(v) for k, v in (data.get("parameters") or {}).items()},
+            parameters=params_dict,
             rtcp_fbs=tuple(RtcpFeedback.from_json(fb) for fb in (data.get("rtcp-fbs") or [])),
         )
 
@@ -235,6 +241,10 @@ class PayloadType:
     def is_opus(self) -> bool:
         return self.name.lower() == "opus"
 
+    @property
+    def is_h264(self) -> bool:
+        return self.name.lower() == "h264"
+
 
 OPUS_DEFAULT = PayloadType(
     id=111,
@@ -243,6 +253,18 @@ OPUS_DEFAULT = PayloadType(
     channels=CHANNELS,
     parameters={"minptime": "10", "useinbandfec": "1"},
     rtcp_fbs=(RtcpFeedback("transport-cc"),),
+)
+
+H264_DEFAULT = PayloadType(
+    id=104,
+    name="H264",
+    clockrate=90000,
+    channels=0,
+    parameters={
+        "packetization-mode": "1",
+        "profile-level-id": "42e01f",
+        "level-asymmetry-allowed": "1",
+    },
 )
 
 
@@ -303,6 +325,8 @@ class JoinResponse:
     transport: TransportDescription
     payload_types: tuple[PayloadType, ...] = ()
     header_extensions: tuple[HeaderExtension, ...] = ()
+    video_payload_types: tuple[PayloadType, ...] = ()
+    video_header_extensions: tuple[HeaderExtension, ...] = ()
     #: SSRC the SFU assigns to itself (informational; may be absent).
     server_ssrc: int | None = None
     is_stream: bool = False
@@ -316,6 +340,14 @@ class JoinResponse:
             if pt.is_opus:
                 return pt
         return OPUS_DEFAULT
+
+    @property
+    def h264(self) -> PayloadType:
+        """The H.264 video payload type advertised by the SFU (fallback PT 104)."""
+        for pt in self.video_payload_types:
+            if pt.is_h264:
+                return pt
+        return H264_DEFAULT
 
     def to_json(self) -> dict[str, Any]:
         if self.is_stream:
@@ -382,10 +414,17 @@ def parse_join_response(payload: str | bytes | dict[str, Any]) -> JoinResponse:
     ext_json = audio.get("rtp-hdrexts") or data.get("rtp-hdrexts") or []
     ssrc = audio.get("ssrc", data.get("ssrc"))
 
+    raw_video = data.get("video")
+    video: dict[str, Any] = raw_video if isinstance(raw_video, dict) else {}
+    v_pt_json = video.get("payload-types") or []
+    v_ext_json = video.get("rtp-hdrexts") or []
+
     return JoinResponse(
         transport=transport,
         payload_types=tuple(PayloadType.from_json(pt) for pt in pt_json),
         header_extensions=tuple(HeaderExtension.from_json(ext) for ext in ext_json),
+        video_payload_types=tuple(PayloadType.from_json(pt) for pt in v_pt_json),
+        video_header_extensions=tuple(HeaderExtension.from_json(ext) for ext in v_ext_json),
         server_ssrc=_as_int(ssrc) if ssrc not in (None, "") else None,
         raw=data,
     )
