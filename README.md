@@ -42,8 +42,9 @@ await client.play(-1001234567890, "saavn:Kesariya")
 # Synced Audio + 720p/1080p Video (or cover-art PNG/JPG!)
 await client.play(-1001234567890, "movie.mp4", video=True, video_quality=VideoQuality.HD_720p)
 
-# Channel Live Stream (join AS the channel + auto-start + Layer 234 live chat)
-await client.play("@mychannel", "live.mp3", join_as="channel", auto_start=True)
+# Channel Live Stream (supports yt:, saavn:, files, URLs & video!)
+await client.play("@mychannel", "yt:Alone Alan Walker", join_as="channel", auto_start=True)
+await client.play("@mychannel", "saavn:Kesariya", join_as="channel")
 await client.send_call_message("@mychannel", "Live now!")
 
 # Live NumPy DSP & controls

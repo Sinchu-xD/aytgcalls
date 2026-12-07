@@ -438,16 +438,20 @@ class GroupCall:
         *,
         chat_id: int | str | None = None,
         quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> None:
         """Start streaming a video (or cover image) into the group/channel call.
 
         :param source: path, URL, or YouTube query/URL to a video or image.
         :param chat_id: needed only if it was not given to the constructor.
         :param quality: ``VideoQuality`` preset or string (``"360p"``, ``"480p"``, ``"720p"``, ``"1080p"``, ``"source"``).
+        :param join_as: optional peer to join as (e.g. ``"channel"``, ``@channel``, ``"self"``).
+        :param auto_start: create the voice chat / live stream automatically if none is active.
         """
         if self._video_track is None:
             raise NotJoined("No video track — construct GroupCall with a video-capable config.")
-        await self._ensure_joined(chat_id)
+        await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
         await self.player.play_video(source, quality=quality)
         await self._sync_video_state(stopped=False, paused=False)
 

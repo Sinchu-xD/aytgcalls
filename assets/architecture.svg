@@ -19,7 +19,7 @@
       Streaming Pipeline Architecture
     </text>
   </g>
-  <text x="720" y="32" font-family="ui-monospace, monospace" font-size="11.5" fill="#22d3ee">48kHz Opus · 20ms · H.264</text>
+  <text x="894" y="32" text-anchor="end" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11.5" fill="#22d3ee">48kHz Opus · 20ms · H.264</text>
 
   <!-- Top Signaling Track -->
   <g transform="translate(24, 52)">

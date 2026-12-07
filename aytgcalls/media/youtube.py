@@ -215,18 +215,33 @@ async def resolve_url(url: str, *, cache_ttl: float | None = None) -> AudioSourc
             cache.put(cache_key, source, ttl=cache_ttl)
             return source
 
-    # 2. Fallback to YouTubeMusic (yt-dlp)
-    if not YOUTUBE_MUSIC_AVAILABLE():
-        logger.debug("yt-dlp not available; cannot resolve %r", url)
-        return None
-
+    # 2. Fallback to YouTubeMusic or yt-dlp binary
+    direct_url: str | None = None
     cookies = _cookie_path()
     try:
         from YouTubeMusic import get_stream
         direct_url = await get_stream(url, cookies)
     except ImportError:
-        logger.debug("YouTubeMusic package not installed; cannot resolve %r", url)
-        return None
+        if shutil.which("yt-dlp") is not None:
+            cmd = ["yt-dlp", "-f", "bestaudio/best", "-g", "--no-playlist"]
+            if cookies:
+                cmd += ["--cookies", cookies]
+            cmd.append(url)
+            try:
+                proc = await asyncio.create_subprocess_exec(
+                    *cmd,
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                )
+                stdout, _ = await asyncio.wait_for(proc.communicate(), timeout=20.0)
+                if proc.returncode == 0 and stdout:
+                    direct_url = stdout.decode("utf-8", "replace").strip().splitlines()[0]
+            except Exception as exc:
+                logger.debug("yt-dlp CLI fallback failed for %r: %s", url, exc)
+        if not direct_url:
+            logger.debug("YouTubeMusic/yt-dlp not available; cannot resolve %r", url)
+            return None
     except Exception as exc:
         raise MediaSourceError(
             f"YouTubeMusic failed to resolve {url!r}: {exc}"

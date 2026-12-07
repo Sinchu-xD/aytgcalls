@@ -236,14 +236,18 @@ class Player:
         ttl = self.config.url_cache_ttl
         if isinstance(source, str) and is_saavn_source(source):
             resolved_saavn = await resolve_saavn(source, cache_ttl=ttl)
-            return resolved_saavn if resolved_saavn is not None else validate_source(source)
+            if resolved_saavn is None:
+                raise MediaSourceError(f"Could not resolve JioSaavn track: {source!r}")
+            return resolved_saavn
 
         if isinstance(source, str) and is_youtube_query(source):
             resolved_yt = await search_aytube(source, cache_ttl=ttl)
-            if resolved_yt is not None:
-                logger.info("Resolved via aytube search: %s", resolved_yt.display_name)
-                return resolved_yt
-            return validate_source(source)
+            if resolved_yt is None:
+                raise MediaSourceError(
+                    f"Could not resolve YouTube query {source!r} (check cookies or network)."
+                )
+            logger.info("Resolved via aytube search: %s", resolved_yt.display_name)
+            return resolved_yt
 
         track = validate_source(source)
         if track.kind is SourceKind.URL and is_saavn_source(track.uri):
@@ -507,11 +511,14 @@ class Player:
         ttl = self.config.url_cache_ttl
         if isinstance(source, str) and is_youtube_query(source):
             resolved = await search_aytube(source, audio_only=False, cache_ttl=ttl)
-            if resolved is not None:
-                return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
+            if resolved is None:
+                raise MediaSourceError(f"Could not resolve YouTube video query: {source!r}")
+            return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         track = validate_source(source)
         if track.kind is SourceKind.URL and is_ytdlp_url(track.uri):
             resolved = await resolve_aytube(track.uri, audio_only=False, cache_ttl=ttl)
+            if resolved is None:
+                resolved = await resolve_url(track.uri, cache_ttl=ttl)
             if resolved is not None:
                 return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         return dataclass_replace(track, start_at=start_at) if start_at > 0 else track

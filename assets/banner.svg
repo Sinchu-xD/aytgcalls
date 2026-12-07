@@ -78,19 +78,19 @@
   <!-- Stat Pills -->
   <g transform="translate(174, 180)">
     <rect x="0" y="0" width="168" height="44" rx="11" fill="url(#cardBg)" stroke="#22d3ee" stroke-opacity="0.5"/>
-    <text x="14" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#22d3ee" letter-spacing="0.4">COLD PLAY LATENCY</text>
-    <text x="14" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.4 ms  (117× faster)</text>
+    <text x="84" y="17" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#22d3ee" letter-spacing="0.4">COLD PLAY LATENCY</text>
+    <text x="84" y="35" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1.4 ms (117× faster)</text>
 
     <rect x="180" y="0" width="174" height="44" rx="11" fill="url(#cardBg)" stroke="#818cf8" stroke-opacity="0.5"/>
-    <text x="194" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#818cf8" letter-spacing="0.4">720p VIDEO + AUDIO</text>
-    <text x="194" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">3.7 ms  (64× faster)</text>
+    <text x="267" y="17" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#818cf8" letter-spacing="0.4">720p VIDEO + AUDIO</text>
+    <text x="267" y="35" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">3.7 ms (64× faster)</text>
 
     <rect x="366" y="0" width="170" height="44" rx="11" fill="url(#cardBg)" stroke="#f472b6" stroke-opacity="0.5"/>
-    <text x="380" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#f472b6" letter-spacing="0.4">SKIP / SEEK / SWITCH</text>
-    <text x="380" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">1.1–1.8 ms  (64–96×)</text>
+    <text x="451" y="17" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#f472b6" letter-spacing="0.4">SKIP / SEEK / SWITCH</text>
+    <text x="451" y="35" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">1.1–1.8 ms (64–96×)</text>
 
     <rect x="548" y="0" width="166" height="44" rx="11" fill="url(#cardBg)" stroke="#34d399" stroke-opacity="0.5"/>
-    <text x="562" y="17" font-family="system-ui, sans-serif" font-size="10" font-weight="700" fill="#34d399" letter-spacing="0.4">CHANNELS + LIVE DSP</text>
-    <text x="562" y="35" font-family="system-ui, sans-serif" font-size="14" font-weight="700" fill="#ffffff">Layer 234 · 8D · Bass</text>
+    <text x="631" y="17" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" fill="#34d399" letter-spacing="0.4">CHANNELS + LIVE DSP</text>
+    <text x="631" y="35" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffffff">Layer 234 · 8D · Bass</text>
   </g>
 </svg>

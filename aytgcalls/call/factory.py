@@ -289,9 +289,15 @@ class GroupCallFactory:
         source: Any,
         *,
         quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> None:
-        """Start streaming video in ``chat_id``."""
-        await self._require(chat_id).play_video(source, quality=quality)
+        """Start streaming video in ``chat_id`` (joining first if needed)."""
+        async with self._lock:
+            call = self._calls.get(chat_id) or self.create(chat_id)
+        await call.play_video(
+            source, chat_id=chat_id, quality=quality, join_as=join_as, auto_start=auto_start
+        )
 
     async def pause_video(self, chat_id: int | str) -> None:
         """Pause outgoing video frames in ``chat_id``."""

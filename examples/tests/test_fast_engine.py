@@ -348,3 +348,29 @@ async def test_channel_discovery_auto_start_and_layer234_signaling() -> None:
     assert "ToggleGroupCallSettings" in sent_types
     assert "EditGroupCallParticipant" in sent_types
     assert "DiscardGroupCall" in sent_types
+
+
+async def test_player_resolves_saavn_and_yt_error_clarity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    import aytgcalls.player.player as player_mod
+
+    async def fake_saavn(source: str, *, cache_ttl: float | None = None) -> AudioSource:
+        return AudioSource(
+            uri="https://cdn.example/kesariya.mp3",
+            kind=SourceKind.URL,
+            title="Kesariya",
+        )
+
+    async def fake_yt_fail(query: str, *, cache_ttl: float | None = None) -> None:
+        return None
+
+    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn)
+    monkeypatch.setattr(player_mod, "search_aytube", fake_yt_fail)
+
+    player = Player(PcmStreamTrack(), config=CallConfig(buffer_ms=200, prefetch_ms=40))
+    resolved = await player._resolve_source("saavn:Kesariya")  # noqa: SLF001
+    assert resolved.title == "Kesariya"
+    assert resolved.uri == "https://cdn.example/kesariya.mp3"
+
+    with pytest.raises(MediaSourceError, match="Could not resolve YouTube query"):
+        await player._resolve_source("yt:SomeMissingQuery")  # noqa: SLF001
+    await player.close()

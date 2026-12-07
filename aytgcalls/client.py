@@ -259,9 +259,13 @@ class AyClient:
         source: Any,
         *,
         quality: VideoQuality | str = VideoQuality.HD_720p,
+        join_as: Any = None,
+        auto_start: bool | None = None,
     ) -> None:
         """Start streaming ``source`` as video (or cover image) in ``chat_id``."""
-        await self._require_factory().play_video(chat_id, source, quality=quality)
+        await self._require_factory().play_video(
+            chat_id, source, quality=quality, join_as=join_as, auto_start=auto_start
+        )
 
     async def pause_video(self, chat_id: int | str) -> None:
         """Pause outgoing video frames in ``chat_id``."""
