@@ -38,6 +38,7 @@ from ..telegram.discovery import (
     DiscoveredCall,
     discover_group_call,
     ensure_assistant_in_chat,
+    invalidate_discovered_call,
     invalidate_verified_chat,
     resolve_join_as_peer,
 )
@@ -249,8 +250,23 @@ class GroupCall:
                 self.config.start_scheduled if start_scheduled is None else start_scheduled
             )
             try:
-                async def _discover_and_connect() -> None:
-                    self._discovered, payload = await asyncio.gather(
+                async def _discover_and_connect(*, force_refresh: bool = False) -> None:
+                    active_transport = self._transport
+                    active_prepare = prepare_task if not prepare_task.done() or active_transport is transport else None
+                    if active_transport is None:
+                        active_transport = TelegramTransport(
+                            self._track,
+                            ice_servers=self.config.ice_servers,
+                            connect_timeout=self.config.connect_timeout,
+                            opus_bitrate=self.config.opus_bitrate,
+                            stats=self.stats,
+                            video_track=self._video_track,
+                            reuse_certificate=self.config.reuse_dtls_certificate,
+                        )
+                        self._transport = active_transport
+                    if active_prepare is None:
+                        active_prepare = asyncio.create_task(active_transport.prepare())
+                    self._discovered, active_payload = await asyncio.gather(
                         discover_group_call(
                             self.client,
                             chat_id,
@@ -258,8 +274,9 @@ class GroupCall:
                             start_scheduled=effective_start_scheduled,
                             title=title,
                             enrich=effective_start_scheduled,
+                            force_refresh=force_refresh,
                         ),
-                        prepare_task,
+                        active_prepare,
                     )
                     assert self._discovered is not None
                     self._join_as = (
@@ -269,30 +286,46 @@ class GroupCall:
                         if effective_join_as is not None
                         else None
                     )
-                    await self._connect(transport, payload)
+                    await self._connect(active_transport, active_payload)
 
                 try:
                     await _discover_and_connect()
                 except (NotInGroup, TelegramCallError) as exc:
                     err_text = str(exc).upper()
-                    should_retry = isinstance(exc, NotInGroup) or any(
+                    if isinstance(exc, TelegramCallError) and any(
                         token in err_text
-                        for token in ("USER_NOT_PARTICIPANT", "CHANNEL_PRIVATE", "GROUPCALL_FORBIDDEN")
-                    )
-                    if not (self.config.auto_join_chat and should_retry):
-                        raise
-                    invalidate_verified_chat(self.client, chat_id)
-                    if not await ensure_assistant_in_chat(
-                        self.client, chat_id, bot=self._bot, force_check=True
+                        for token in ("GROUPCALL_INVALID", "GROUPCALL_JOIN_MISSING")
                     ):
+                        invalidate_discovered_call(self.client, chat_id)
+                        await _discover_and_connect(force_refresh=True)
+                    elif self.config.auto_join_chat and (
+                        isinstance(exc, NotInGroup)
+                        or any(
+                            token in err_text
+                            for token in (
+                                "USER_NOT_PARTICIPANT",
+                                "CHANNEL_PRIVATE",
+                                "GROUPCALL_FORBIDDEN",
+                            )
+                        )
+                    ):
+                        invalidate_verified_chat(self.client, chat_id)
+                        invalidate_discovered_call(self.client, chat_id)
+                        if not await ensure_assistant_in_chat(
+                            self.client, chat_id, bot=self._bot, force_check=True
+                        ):
+                            raise
+                        await _discover_and_connect(force_refresh=True)
+                    else:
                         raise
-                    await _discover_and_connect()
             except BaseException:
                 if not prepare_task.done():
                     prepare_task.cancel()
                     with contextlib.suppress(BaseException):
                         await prepare_task
-                self._transport = None
+                active, self._transport = self._transport, None
+                if active is not None and active is not transport:
+                    await active.close()
                 await transport.close()
                 raise
             self._start_keepalive()
@@ -372,6 +405,8 @@ class GroupCall:
                     logger.warning("phone.leaveGroupCall failed (ignoring): %s", exc)
             self._joined.clear()
             self._downloader.cleanup()
+            if reason in (DisconnectReason.CALL_ENDED, DisconnectReason.KICKED) and self._chat_id is not None:
+                invalidate_discovered_call(self.client, self._chat_id)
         finally:
             self._leaving = False
         await self._fire_disconnect(reason)
@@ -944,6 +979,7 @@ class GroupCall:
             self._chat_id,
             auto_start=self.config.auto_start,
             start_scheduled=self.config.start_scheduled,
+            force_refresh=True,
         )
         new_call_id = getattr(self._discovered.input_call, "id", None)
         await self._connect()

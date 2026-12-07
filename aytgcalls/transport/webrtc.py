@@ -232,7 +232,9 @@ class TelegramTransport:
         remote = response.transport
         try:
             await asyncio.wait_for(
-                self._ice.start(remote_ice_parameters(remote.ufrag, remote.pwd)),
+                self._ice.start(
+                    remote_ice_parameters(remote.ufrag, remote.pwd, ice_lite=False)
+                ),
                 timeout=self._connect_timeout,
             )
         except asyncio.TimeoutError as exc:

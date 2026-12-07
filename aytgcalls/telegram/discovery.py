@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import contextlib
 import random
+import weakref
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +26,7 @@ __all__ = [
     "clear_verified_chats",
     "discover_group_call",
     "ensure_assistant_in_chat",
+    "invalidate_discovered_call",
     "invalidate_verified_chat",
     "resolve_join_as_peer",
     "resolve_linked_chat",
@@ -32,6 +34,32 @@ __all__ = [
 
 _VERIFIED_CHATS: set[tuple[int, int | str]] = set()
 _MAX_VERIFIED_CHATS = 2048
+_CALL_CACHE: weakref.WeakKeyDictionary[Any, dict[int | str, DiscoveredCall]] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _client_call_cache(client: Any) -> dict[int | str, DiscoveredCall] | None:
+    try:
+        cache = _CALL_CACHE.get(client)
+        if cache is None:
+            cache = {}
+            _CALL_CACHE[client] = cache
+        return cache
+    except TypeError:
+        return None
+
+
+def invalidate_discovered_call(client: Any, chat_id: int | str | None = None) -> None:
+    """Drop cached :class:`DiscoveredCall` entries for ``client`` (or one ``chat_id``)."""
+    with contextlib.suppress(TypeError):
+        cache = _CALL_CACHE.get(client)
+        if cache is None:
+            return
+        if chat_id is None:
+            cache.clear()
+        else:
+            cache.pop(chat_id, None)
 
 
 def _mark_verified_chat(assistant: Client, chat_id: int | str) -> None:
@@ -61,8 +89,9 @@ def invalidate_verified_chat(assistant: Client, chat_id: int | str) -> None:
 
 
 def clear_verified_chats() -> None:
-    """Clear the entire cached chat-membership verification table."""
+    """Clear cached chat-membership and group-call discovery tables."""
     _VERIFIED_CHATS.clear()
+    _CALL_CACHE.clear()
 
 
 async def _get_assistant_id(assistant: Client) -> int | None:
@@ -384,6 +413,7 @@ async def discover_group_call(
     start_scheduled: bool = False,
     title: str | None = None,
     enrich: bool = True,
+    force_refresh: bool = False,
 ) -> DiscoveredCall:
     """Resolve ``chat_id`` (group, supergroup, or channel) and return its active :class:`DiscoveredCall`.
 
@@ -393,6 +423,11 @@ async def discover_group_call(
     :raises NotInGroup: the session cannot resolve/access the chat.
     :raises GroupCallNotFound: the chat has no active voice chat.
     """
+    call_cache = _client_call_cache(client)
+    if not force_refresh and not start_scheduled and not enrich and call_cache is not None:
+        cached = call_cache.get(chat_id)
+        if cached is not None:
+            return cached
     pyrogram = import_pyrogram()
     raw, errors = pyrogram.raw, pyrogram.errors
 
@@ -496,4 +531,8 @@ async def discover_group_call(
                 f"The voice chat in {chat_id!r} is scheduled but has not started yet."
             )
     logger.info("Discovered %s", discovered)
+    if call_cache is not None:
+        if len(call_cache) >= 512:
+            call_cache.clear()
+        call_cache[chat_id] = discovered
     return discovered

@@ -80,7 +80,7 @@ __all__ = ["Player", "AyPlayer"]
 StreamEndCallback = Callable[[AudioSource, StreamEndReason], Awaitable[None] | None]
 
 _FRAME_SECONDS = FRAME_MS / 1000.0
-_PYAV_HTTPS_SUPPORTED: bool = True
+_PYAV_HTTPS_SUPPORTED: bool = False
 
 
 class Player:
