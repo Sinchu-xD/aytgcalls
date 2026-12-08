@@ -43,7 +43,8 @@ Ultra-fast Telegram Group &amp; Channel streaming engine built in pure Python wi
 <div class="ay-cta-row">
 <a class="ay-white-btn" href="getting-started/installation/">Get Started <span>&rarr;</span></a>
 <a class="ay-glass-btn" href="api/client/">API Reference</a>
-<a class="ay-glass-btn" href="guides/migration-from-pytgcalls/">PyTgCalls Migration</a>
+<a class="ay-glass-btn" href="why-aytgcalls/">Why aytgcalls?</a>
+<a class="ay-glass-btn" href="changelog/">Changelog v0.7.0</a>
 <button type="button" id="ay-replay-splash" class="ay-glass-btn">Replay Intro</button>
 </div>
 
@@ -65,7 +66,7 @@ Ultra-fast Telegram Group &amp; Channel streaming engine built in pure Python wi
 <button type="button" class="ay-vsc-file is-active" data-ay-vsc-file="bot.py">bot.py</button>
 <button type="button" class="ay-vsc-file" data-ay-vsc-file="dsp_effects.py">dsp_effects.py</button>
 <button type="button" class="ay-vsc-file" data-ay-vsc-file="channel_live.py">channel_live.py</button>
-<button type="button" class="ay-vsc-file" data-ay-vsc-file="migrate.py">migrate.py</button>
+<button type="button" class="ay-vsc-file" data-ay-vsc-file="bot_assistant.py">bot_assistant.py</button>
 </div>
 <div class="ay-vsc-editor">
 <div class="ay-vsc-tabs"><span data-ay-vsc-tab>bot.py</span></div>

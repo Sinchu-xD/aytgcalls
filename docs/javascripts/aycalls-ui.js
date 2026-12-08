@@ -40,18 +40,19 @@
         'stats = <span class="k">await</span> app.get_stats(channel_id)'
       ]
     },
-    "migrate.py": {
-      terminal: "[Migration] Zero C++ glue · Drop-in async call lifecycle",
+    "bot_assistant.py": {
+      terminal: "[Bot + Assistant] Auto-invite & join-request approval active",
       lines: [
-        '<span class="c"># Before (py-tgcalls)               -> After (aytgcalls)</span>',
-        '<span class="c"># PyTgCalls(app)                    -> AyFac(app, bot=bot)</span>',
-        '<span class="c"># call_py.play(c, MediaStream(...)) -> calls.play(c, "yt:Alone")</span>',
-        '<span class="c"># call_py.pause_stream(c)           -> calls.pause(c)</span>',
-        '<span class="c"># call_py.change_volume_call(c, 80) -> calls.set_volume(c, 80)</span>',
-        '<span class="c"># call_py.leave_call(c)             -> calls.leave(c)</span>',
-        '<span class="k">from</span> <span class="n">aytgcalls</span> <span class="k">import</span> AyFac',
-        'calls = AyFac(user_client, bot=bot_client)',
-        '<span class="k">await</span> calls.play(chat_id, <span class="s">"song.mp3"</span>)'
+        '<span class="k">from</span> <span class="n">pyrogram</span> <span class="k">import</span> Client, filters',
+        '<span class="k">from</span> <span class="n">aytgcalls</span> <span class="k">import</span> AyClient, AyCreds',
+        '',
+        'bot = Client(<span class="s">"music_bot"</span>, api_id=..., api_hash=..., bot_token=...)',
+        'calls = AyClient(AyCreds.from_env(), bot=bot)',
+        '',
+        '@bot.on_message(filters.command(<span class="s">"play"</span>))',
+        '<span class="k">async def</span> <span class="n">play_cmd</span>(_, msg):',
+        '    query = msg.text.split(maxsplit=1)[1]',
+        '    <span class="k">await</span> calls.play(msg.chat.id, query)'
       ]
     }
   };
