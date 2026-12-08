@@ -12,13 +12,17 @@ title: Home
 <span class="ay-splash-node" style="--tx: 105px; --ty: 135px;">NumPy DSP</span>
 <span class="ay-splash-node" style="--tx: -105px; --ty: 135px;">aiortc ICE</span>
 <span class="ay-splash-node" style="--tx: -165px; --ty: -50px;">yt_fast</span>
-<div class="ay-splash-shader ay-splash-shader--video">VIDEO</div>
+<div class="ay-splash-shader ay-splash-shader--video">
+<svg viewBox="0 0 24 24" width="28" height="28" fill="#67E8F9" aria-hidden="true"><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></svg>
+</div>
 <div class="ay-splash-shader ay-splash-shader--mic">
-<svg viewBox="0 0 24 24" width="46" height="46" fill="#FFFFFF" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3m5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+<svg viewBox="0 0 24 24" width="52" height="52" fill="#FFFFFF" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3m5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
 </div>
-<div class="ay-splash-shader ay-splash-shader--quit">LEAVE</div>
+<div class="ay-splash-shader ay-splash-shader--quit">
+<svg viewBox="0 0 24 24" width="26" height="26" fill="#FCA5A5" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
 </div>
-<div class="ay-splash-label">Connecting Telegram SFU · click anywhere to enter</div>
+</div>
+<div class="ay-splash-label">aytgcalls v0.7.0 · click anywhere to enter</div>
 </div>
 
 <div class="ay-cosmic-hero">
@@ -29,7 +33,9 @@ title: Home
 <span class="ay-vc-live"><span class="ay-vc-live-dot"></span><span data-ay-status>48 kHz Stereo Opus · Live PCM</span></span>
 <div class="ay-mini-actions">
 <button type="button" class="ay-mini-orb" data-ay-action="video">Video</button>
-<button type="button" class="ay-mini-orb ay-mini-orb--mic" data-ay-action="mic">Mic</button>
+<button type="button" class="ay-mini-orb ay-mini-orb--mic" data-ay-action="mic" aria-label="Toggle Mic">
+<span class="ay-mini-eq" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+</button>
 <button type="button" class="ay-mini-orb ay-mini-orb--leave" data-ay-action="leave">Leave</button>
 <button type="button" class="ay-mini-orb" data-ay-action="filter">DSP: NONE</button>
 </div>

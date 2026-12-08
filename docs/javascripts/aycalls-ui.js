@@ -57,29 +57,35 @@
     }
   };
 
+  var splashPlayedOnBoot = false;
+
   function runSplashIntro(force) {
     var splash = document.getElementById("ay-splash");
     if (!splash) return;
-    var key = "aytgcalls_splash_seen";
-    if (!force && sessionStorage.getItem(key) === "1") {
-      splash.remove();
-      document.body.classList.remove("ay-splashing");
+    if (!force && splashPlayedOnBoot) {
+      splash.classList.add("is-hidden");
       return;
     }
-    sessionStorage.setItem(key, "1");
-    document.body.classList.add("ay-splashing");
+    splashPlayedOnBoot = true;
+
+    // Reset CSS animations cleanly on replay
+    if (force) {
+      var clone = splash.cloneNode(true);
+      splash.parentNode.replaceChild(clone, splash);
+      splash = clone;
+    }
+
     splash.classList.remove("is-hidden", "is-leaving");
     splash.style.display = "flex";
 
-    var timer = setTimeout(closeSplash, 1650);
+    var timer = setTimeout(closeSplash, 1700);
     function closeSplash() {
       clearTimeout(timer);
       splash.classList.add("is-leaving");
       setTimeout(function () {
         splash.classList.add("is-hidden");
         splash.style.display = "none";
-        document.body.classList.remove("ay-splashing");
-      }, 380);
+      }, 400);
     }
     splash.addEventListener("click", closeSplash, { once: true });
   }
@@ -93,23 +99,24 @@
 
     var w = 0, h = 0, rafId = 0, pointerX = 0.5, pointerY = 0.4;
     var nodes = [];
-    for (var i = 0; i < 48; i++) {
+    for (var i = 0; i < 60; i++) {
       nodes.push({
         x: Math.random(),
         y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.00045,
-        vy: (Math.random() - 0.5) * 0.00045,
-        r: 1.2 + Math.random() * 2.2
+        vx: (Math.random() - 0.5) * 0.00075,
+        vy: (Math.random() - 0.5) * 0.00075,
+        r: 1.5 + Math.random() * 2.6
       });
     }
 
     function resize() {
+      if (!canvas.parentElement) return;
       var rect = canvas.parentElement.getBoundingClientRect();
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = rect.width;
-      h = rect.height;
-      canvas.width = Math.max(1, Math.floor(w * dpr));
-      canvas.height = Math.max(1, Math.floor(h * dpr));
+      w = Math.max(320, rect.width);
+      h = Math.max(400, rect.height);
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
@@ -128,51 +135,56 @@
         cancelAnimationFrame(rafId);
         return;
       }
-      t += 0.015;
+      t += 0.024;
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle glowing audio-wave ribbon in background
-      for (var wave = 0; wave < 2; wave++) {
+      // Vivid multi-ribbon animated audio waves across the hero background
+      var waves = [
+        { y: 0.34, amp: 44, freq: 6.5, speed: 1.6, color: "rgba(56, 189, 248, 0.38)", width: 2.2 },
+        { y: 0.42, amp: 34, freq: 8.5, speed: -1.35, color: "rgba(129, 140, 248, 0.34)", width: 1.8 },
+        { y: 0.50, amp: 26, freq: 11.0, speed: 2.1, color: "rgba(244, 114, 182, 0.22)", width: 1.4 }
+      ];
+      waves.forEach(function (wv) {
         ctx.beginPath();
-        var baseY = h * (wave === 0 ? 0.44 : 0.50);
-        for (var x = 0; x <= w; x += 18) {
-          var norm = x / Math.max(1, w);
-          var amp = (wave === 0 ? 26 : 18) * Math.sin(norm * Math.PI);
-          var y = baseY + Math.sin(norm * 8 + t * (wave === 0 ? 1.5 : -1.2)) * amp;
+        var baseY = h * wv.y;
+        for (var x = 0; x <= w; x += 14) {
+          var norm = x / w;
+          var env = Math.sin(norm * Math.PI);
+          var y = baseY + Math.sin(norm * wv.freq + t * wv.speed) * wv.amp * env;
           if (x === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
-        ctx.strokeStyle = wave === 0 ? "rgba(56, 189, 248, 0.16)" : "rgba(129, 140, 248, 0.14)";
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = wv.color;
+        ctx.lineWidth = wv.width;
         ctx.stroke();
-      }
+      });
 
-      // Particle constellation
+      // Glowing neural / node constellation
       for (var i = 0; i < nodes.length; i++) {
         var a = nodes[i];
         a.x += a.vx;
         a.y += a.vy;
         if (a.x < 0 || a.x > 1) a.vx *= -1;
         if (a.y < 0 || a.y > 1) a.vy *= -1;
-        var ax = a.x * w + (pointerX - 0.5) * 18;
-        var ay = a.y * h + (pointerY - 0.5) * 14;
+        var ax = a.x * w + (pointerX - 0.5) * 24;
+        var ay = a.y * h + (pointerY - 0.5) * 18;
 
         ctx.beginPath();
         ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(125, 211, 252, 0.45)";
+        ctx.fillStyle = "rgba(125, 211, 252, 0.72)";
         ctx.fill();
 
         for (var j = i + 1; j < nodes.length; j++) {
           var b = nodes[j];
-          var bx = b.x * w + (pointerX - 0.5) * 18;
-          var by = b.y * h + (pointerY - 0.5) * 14;
+          var bx = b.x * w + (pointerX - 0.5) * 24;
+          var by = b.y * h + (pointerY - 0.5) * 18;
           var dist = Math.hypot(ax - bx, ay - by);
-          if (dist < 135) {
+          if (dist < 150) {
             ctx.beginPath();
             ctx.moveTo(ax, ay);
             ctx.lineTo(bx, by);
-            ctx.strokeStyle = "rgba(99, 102, 241," + ((1 - dist / 135) * 0.18).toFixed(3) + ")";
-            ctx.lineWidth = 1;
+            ctx.strokeStyle = "rgba(99, 102, 241," + ((1 - dist / 150) * 0.34).toFixed(3) + ")";
+            ctx.lineWidth = 1.1;
             ctx.stroke();
           }
         }
@@ -202,8 +214,8 @@
     function resize() {
       var rect = canvas.getBoundingClientRect();
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.max(1, Math.floor(rect.width * dpr));
-      canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      canvas.width = Math.max(1, Math.floor((rect.width || 600) * dpr));
+      canvas.height = Math.max(1, Math.floor((rect.height || 160) * dpr));
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
     window.addEventListener("resize", resize);
@@ -212,27 +224,27 @@
     var phase = 0;
     function frame() {
       if (!document.body.contains(canvas)) return;
-      var w = canvas.clientWidth || 400;
-      var h = canvas.clientHeight || 150;
-      var speed = mode === "NIGHTCORE" ? 0.11 : mode === "SOFT" ? 0.035 : 0.06;
+      var w = canvas.clientWidth || 600;
+      var h = canvas.clientHeight || 160;
+      var speed = mode === "NIGHTCORE" ? 0.14 : mode === "SOFT" ? 0.04 : 0.075;
       phase += speed;
       ctx.clearRect(0, 0, w, h);
 
-      var bars = 40;
-      var gap = 4;
+      var bars = 44;
+      var gap = 5;
       var barW = Math.max(3, (w - gap * (bars - 1)) / bars);
       for (var i = 0; i < bars; i++) {
         var u = i / bars;
-        var val = 0.35 + 0.3 * Math.sin(phase * 1.4 + u * 7.2) + 0.2 * Math.cos(phase * 0.9 - u * 11);
-        if (mode === "BASS_BOOST") val *= (u < 0.3 ? 1.55 : 0.72);
-        else if (mode === "TREBLE_BOOST") val *= (u > 0.6 ? 1.5 : 0.7);
-        else if (mode === "EIGHT_D") val *= 0.55 + 0.75 * Math.abs(Math.sin(phase * 0.65 + u * 2.4));
-        else if (mode === "KARAOKE") val *= (u > 0.32 && u < 0.68) ? 0.42 : 1.15;
-        else if (mode === "SOFT") val *= 0.68;
-        else if (mode === "NIGHTCORE") val *= 1.18;
+        var val = 0.38 + 0.32 * Math.sin(phase * 1.5 + u * 7.5) + 0.22 * Math.cos(phase * 1.0 - u * 11.2);
+        if (mode === "BASS_BOOST") val *= (u < 0.3 ? 1.6 : 0.72);
+        else if (mode === "TREBLE_BOOST") val *= (u > 0.6 ? 1.55 : 0.7);
+        else if (mode === "EIGHT_D") val *= 0.45 + 0.85 * Math.abs(Math.sin(phase * 0.7 + u * 2.6));
+        else if (mode === "KARAOKE") val *= (u > 0.32 && u < 0.68) ? 0.38 : 1.18;
+        else if (mode === "SOFT") val *= 0.66;
+        else if (mode === "NIGHTCORE") val *= 1.22;
 
-        val = Math.max(0.1, Math.min(0.95, val));
-        var bh = val * (h - 24);
+        val = Math.max(0.12, Math.min(0.95, val));
+        var bh = val * (h - 22);
         var x = i * (barW + gap);
         var y = (h - bh) / 2;
 
@@ -252,10 +264,12 @@
   }
 
   function initHomeInteractive() {
-    if (document.querySelector(".ay-cosmic-hero")) {
+    var hero = document.querySelector(".ay-cosmic-hero");
+    if (hero) {
       document.body.classList.add("ay-is-home");
     } else {
       document.body.classList.remove("ay-is-home");
+      return;
     }
 
     runSplashIntro(false);
@@ -266,11 +280,7 @@
     if (replayBtn && replayBtn.dataset.ayBound !== "1") {
       replayBtn.dataset.ayBound = "1";
       replayBtn.addEventListener("click", function () {
-        var splash = document.getElementById("ay-splash");
-        if (splash) {
-          document.body.appendChild(splash);
-          runSplashIntro(true);
-        }
+        runSplashIntro(true);
       });
     }
 
@@ -319,7 +329,7 @@
       }
     }
 
-    // VS Code mockup file switcher
+    // VS Code mockup file switcher + smooth line entrance
     var vscode = document.querySelector(".ay-vscode");
     if (vscode && vscode.dataset.ayBound !== "1") {
       vscode.dataset.ayBound = "1";
@@ -372,26 +382,31 @@
       });
     }
 
-    // Scroll reveal + animated benchmark bars
-    if ("IntersectionObserver" in window) {
-      var io = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (entry.isIntersecting) {
-            entry.target.classList.add("is-visible");
-            io.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.12 });
-
-      document.querySelectorAll(".ay-reveal, .ay-bench-card, .ay-kpi").forEach(function (el) {
+    // Animate benchmark bars when visible (always visible fallback!)
+    document.querySelectorAll(".ay-bench-card").forEach(function (el) {
+      if ("IntersectionObserver" in window) {
+        var io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) {
+              entry.target.classList.add("is-visible");
+              io.unobserve(entry.target);
+            }
+          });
+        }, { threshold: 0.1 });
         io.observe(el);
-      });
-    }
+      } else {
+        el.classList.add("is-visible");
+      }
+    });
   }
 
+  // Run immediately if DOM already loaded (after Material bundle!), AND bind document$/DOMContentLoaded
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initHomeInteractive);
+  } else {
+    initHomeInteractive();
+  }
   if (typeof document$ !== "undefined" && document$.subscribe) {
     document$.subscribe(initHomeInteractive);
-  } else {
-    document.addEventListener("DOMContentLoaded", initHomeInteractive);
   }
 })();
