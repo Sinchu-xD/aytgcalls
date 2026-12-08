@@ -45,10 +45,10 @@ theme:
     - toc.follow
 
 extra_css:
-  - stylesheets/ay-theme-v5.css
+  - stylesheets/ay-theme-v6.css
 
 extra_javascript:
-  - javascripts/ay-theme-v5.js
+  - javascripts/ay-theme-v6.js
 
 extra:
   generator: false

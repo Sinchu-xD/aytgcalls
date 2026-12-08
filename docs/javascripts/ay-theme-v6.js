@@ -68,7 +68,6 @@
     }
     splashPlayedOnBoot = true;
 
-    // Reset CSS animations cleanly on replay
     if (force) {
       var clone = splash.cloneNode(true);
       splash.parentNode.replaceChild(clone, splash);
@@ -90,64 +89,62 @@
     splash.addEventListener("click", closeSplash, { once: true });
   }
 
-  function initAuroraCanvas() {
-    var canvas = document.getElementById("ay-aurora-canvas");
-    if (!canvas || canvas.dataset.ayBound === "1") return;
-    canvas.dataset.ayBound = "1";
+  /* Vivid 60fps global cosmic canvas visible behind EVERY page */
+  function initGlobalBgCanvas() {
+    var canvas = document.getElementById("ay-global-bg");
+    if (!canvas) {
+      canvas = document.createElement("canvas");
+      canvas.id = "ay-global-bg";
+      document.body.insertBefore(canvas, document.body.firstChild);
+    }
+    if (canvas.dataset.ayRunning === "1") return;
+    canvas.dataset.ayRunning = "1";
     var ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    var w = 0, h = 0, rafId = 0, pointerX = 0.5, pointerY = 0.4;
+    var w = 0, h = 0, px = 0.5, py = 0.5;
     var nodes = [];
-    for (var i = 0; i < 60; i++) {
+    for (var i = 0; i < 65; i++) {
       nodes.push({
         x: Math.random(),
         y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.00075,
-        vy: (Math.random() - 0.5) * 0.00075,
-        r: 1.5 + Math.random() * 2.6
+        vx: (Math.random() - 0.5) * 0.00065,
+        vy: (Math.random() - 0.5) * 0.00065,
+        r: 1.4 + Math.random() * 2.5
       });
     }
 
     function resize() {
-      if (!canvas.parentElement) return;
-      var rect = canvas.parentElement.getBoundingClientRect();
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = Math.max(320, rect.width);
-      h = Math.max(400, rect.height);
+      w = Math.max(320, window.innerWidth);
+      h = Math.max(480, window.innerHeight);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    canvas.parentElement.addEventListener("mousemove", function (e) {
-      var rect = canvas.parentElement.getBoundingClientRect();
-      pointerX = (e.clientX - rect.left) / Math.max(1, rect.width);
-      pointerY = (e.clientY - rect.top) / Math.max(1, rect.height);
-    });
-
+    window.addEventListener("mousemove", function (e) {
+      px = e.clientX / Math.max(1, window.innerWidth);
+      py = e.clientY / Math.max(1, window.innerHeight);
+    }, { passive: true });
     window.addEventListener("resize", resize);
     resize();
 
     var t = 0;
-    function draw() {
-      if (!document.body.contains(canvas)) {
-        cancelAnimationFrame(rafId);
-        return;
-      }
-      t += 0.024;
+    function tick() {
+      t += 0.022;
       ctx.clearRect(0, 0, w, h);
 
-      // Vivid multi-ribbon animated audio waves across the hero background
+      // Multi-layer vivid animated Aurora ribbons visible behind ALL pages
       var waves = [
-        { y: 0.45, amp: 32, freq: 6.5, speed: 1.6, color: "rgba(56, 189, 248, 0.45)", width: 2.2 },
-        { y: 0.52, amp: 26, freq: 8.5, speed: -1.35, color: "rgba(129, 140, 248, 0.4)", width: 1.8 },
-        { y: 0.58, amp: 20, freq: 11.0, speed: 2.1, color: "rgba(244, 114, 182, 0.28)", width: 1.4 }
+        { y: 0.25, amp: 34, freq: 5.5, speed: 1.35, color: "rgba(56, 189, 248, 0.36)", width: 2.0 },
+        { y: 0.50, amp: 42, freq: 6.8, speed: -1.15, color: "rgba(129, 140, 248, 0.34)", width: 2.2 },
+        { y: 0.72, amp: 30, freq: 8.2, speed: 1.65, color: "rgba(244, 114, 182, 0.24)", width: 1.6 }
       ];
       waves.forEach(function (wv) {
         ctx.beginPath();
         var baseY = h * wv.y;
-        for (var x = 0; x <= w; x += 14) {
+        for (var x = 0; x <= w; x += 16) {
           var norm = x / w;
           var env = Math.sin(norm * Math.PI);
           var y = baseY + Math.sin(norm * wv.freq + t * wv.speed) * wv.amp * env;
@@ -159,39 +156,119 @@
         ctx.stroke();
       });
 
-      // Glowing neural / node constellation
+      // Glowing neural constellation across full viewport
       for (var i = 0; i < nodes.length; i++) {
         var a = nodes[i];
         a.x += a.vx;
         a.y += a.vy;
         if (a.x < 0 || a.x > 1) a.vx *= -1;
         if (a.y < 0 || a.y > 1) a.vy *= -1;
-        var ax = a.x * w + (pointerX - 0.5) * 24;
-        var ay = a.y * h + (pointerY - 0.5) * 18;
+        var ax = a.x * w + (px - 0.5) * 26;
+        var ay = a.y * h + (py - 0.5) * 20;
 
         ctx.beginPath();
         ctx.arc(ax, ay, a.r, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(125, 211, 252, 0.72)";
+        ctx.fillStyle = "rgba(125, 211, 252, 0.76)";
         ctx.fill();
 
         for (var j = i + 1; j < nodes.length; j++) {
           var b = nodes[j];
-          var bx = b.x * w + (pointerX - 0.5) * 24;
-          var by = b.y * h + (pointerY - 0.5) * 18;
+          var bx = b.x * w + (px - 0.5) * 26;
+          var by = b.y * h + (py - 0.5) * 20;
           var dist = Math.hypot(ax - bx, ay - by);
-          if (dist < 150) {
+          if (dist < 145) {
             ctx.beginPath();
             ctx.moveTo(ax, ay);
             ctx.lineTo(bx, by);
-            ctx.strokeStyle = "rgba(99, 102, 241," + ((1 - dist / 150) * 0.34).toFixed(3) + ")";
+            ctx.strokeStyle = "rgba(99, 102, 241," + ((1 - dist / 145) * 0.34).toFixed(3) + ")";
             ctx.lineWidth = 1.1;
             ctx.stroke();
           }
         }
       }
-      rafId = requestAnimationFrame(draw);
+      requestAnimationFrame(tick);
     }
-    draw();
+    tick();
+  }
+
+  /* Animate every heading, text block, code block, list, table & card across ALL pages */
+  function initScrollAnimatedBlocks() {
+    var root = document.querySelector(".md-content__inner");
+    if (!root) return;
+
+    var targets = root.querySelectorAll(
+      ".ay-subhero, h1, h2, h3, p, ul, ol, pre, .highlight, table, .admonition, .tabbed-set, .grid.cards > ul > li, .ay-kpi, .ay-bench-card, .ay-dsp-panel"
+    );
+
+    var immediateIndex = 0;
+    var revealQueue = [];
+
+    targets.forEach(function (el) {
+      if (el.closest(".ay-cosmic-hero") || el.closest("#ay-splash")) return;
+      if (el.classList.contains("ay-in")) return;
+
+      el.classList.add("ay-anim-item");
+      var rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.96) {
+        var delay = Math.min(480, immediateIndex * 45);
+        immediateIndex += 1;
+        el.style.setProperty("--ay-delay", delay + "ms");
+        revealQueue.push(el);
+      }
+    });
+
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () {
+        revealQueue.forEach(function (el) {
+          el.classList.add("ay-in");
+        });
+      });
+    });
+
+    if ("IntersectionObserver" in window) {
+      var io = new IntersectionObserver(function (entries) {
+        var stagger = 0;
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) {
+            entry.target.style.setProperty("--ay-delay", Math.min(280, stagger * 40) + "ms");
+            entry.target.classList.add("ay-in");
+            stagger += 1;
+            io.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.05, rootMargin: "0px 0px -24px 0px" });
+
+      targets.forEach(function (el) {
+        if (el.classList.contains("ay-anim-item") && !el.classList.contains("ay-in")) {
+          io.observe(el);
+        }
+      });
+    } else {
+      targets.forEach(function (el) { el.classList.add("ay-in"); });
+    }
+
+    // Safety net: ensure nothing stays hidden after 1.5s
+    setTimeout(function () {
+      root.querySelectorAll(".ay-anim-item:not(.ay-in)").forEach(function (el) {
+        var rect = el.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 1.2) el.classList.add("ay-in");
+      });
+    }, 1100);
+  }
+
+  function initReadingBar() {
+    var bar = document.getElementById("ay-read-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ay-read-bar";
+      document.body.appendChild(bar);
+      window.addEventListener("scroll", function () {
+        var docH = document.documentElement.scrollHeight - window.innerHeight;
+        var pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
+        bar.style.width = pct.toFixed(1) + "%";
+      }, { passive: true });
+    }
+    bar.style.width = "0%";
   }
 
   function initDspVisualizer() {
@@ -263,7 +340,7 @@
     frame();
   }
 
-  function initHomeInteractive() {
+  function initHomeWidgets() {
     var hero = document.querySelector(".ay-cosmic-hero");
     if (hero) {
       document.body.classList.add("ay-is-home");
@@ -273,7 +350,6 @@
     }
 
     runSplashIntro(false);
-    initAuroraCanvas();
     initDspVisualizer();
 
     var replayBtn = document.getElementById("ay-replay-splash");
@@ -284,7 +360,6 @@
       });
     }
 
-    // Hero VC pill controls
     var stage = document.querySelector(".ay-vc-stage");
     if (stage && stage.dataset.ayBound !== "1") {
       stage.dataset.ayBound = "1";
@@ -329,7 +404,6 @@
       }
     }
 
-    // VS Code mockup file switcher + smooth line entrance
     var vscode = document.querySelector(".ay-vscode");
     if (vscode && vscode.dataset.ayBound !== "1") {
       vscode.dataset.ayBound = "1";
@@ -349,7 +423,7 @@
         if (codeTarget) {
           codeTarget.innerHTML = item.lines
             .map(function (line, i) {
-              return '<div class="ay-vsc-line"><span class="ay-ln">' + (i + 1) + '</span><span>' + (line || "&nbsp;") + "</span></div>";
+              return '<div class="ay-vsc-line" style="animation-delay:' + (i * 28) + 'ms"><span class="ay-ln">' + (i + 1) + '</span><span>' + (line || "&nbsp;") + "</span></div>";
             })
             .join("");
         }
@@ -362,8 +436,9 @@
       });
       loadFile("bot.py");
     }
+  }
 
-    // Copy install command (works on Home AND subpages like Installation!)
+  function bindCopyButtons() {
     document.querySelectorAll("[data-ay-copy]").forEach(function (copyBtn) {
       if (copyBtn.dataset.ayBound === "1") return;
       copyBtn.dataset.ayBound = "1";
@@ -381,124 +456,16 @@
         }
       });
     });
-
-    // Animate benchmark bars when visible (always visible fallback!)
-    document.querySelectorAll(".ay-bench-card").forEach(function (el) {
-      if ("IntersectionObserver" in window) {
-        var io = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) {
-              entry.target.classList.add("is-visible");
-              io.unobserve(entry.target);
-            }
-          });
-        }, { threshold: 0.1 });
-        io.observe(el);
-      } else {
-        el.classList.add("is-visible");
-      }
-    });
-  }
-
-  function initGlobalBgCanvas() {
-    var existing = document.getElementById("ay-global-bg");
-    if (!existing) {
-      existing = document.createElement("canvas");
-      existing.id = "ay-global-bg";
-      document.body.insertBefore(existing, document.body.firstChild);
-    }
-    if (existing.dataset.ayRunning === "1") return;
-    existing.dataset.ayRunning = "1";
-    var ctx = existing.getContext("2d");
-    if (!ctx) return;
-
-    var w = 0, h = 0;
-    var stars = [];
-    for (var i = 0; i < 42; i++) {
-      stars.push({
-        x: Math.random(),
-        y: Math.random(),
-        vx: (Math.random() - 0.5) * 0.00028,
-        vy: (Math.random() - 0.5) * 0.00028,
-        r: 1 + Math.random() * 1.8
-      });
-    }
-
-    function resize() {
-      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-      w = window.innerWidth;
-      h = window.innerHeight;
-      existing.width = Math.floor(w * dpr);
-      existing.height = Math.floor(h * dpr);
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
-    window.addEventListener("resize", resize);
-    resize();
-
-    var phase = 0;
-    function tick() {
-      phase += 0.012;
-      ctx.clearRect(0, 0, w, h);
-
-      if (!document.body.classList.contains("ay-is-home")) {
-        // Soft ambient wave + drifting starlight behind all docs subpages
-        ctx.beginPath();
-        for (var x = 0; x <= w; x += 24) {
-          var n = x / Math.max(1, w);
-          var y = h * 0.22 + Math.sin(n * 5 + phase) * 28 * Math.sin(n * Math.PI);
-          if (x === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-
-        for (var i = 0; i < stars.length; i++) {
-          var s = stars[i];
-          s.x += s.vx;
-          s.y += s.vy;
-          if (s.x < 0 || s.x > 1) s.vx *= -1;
-          if (s.y < 0 || s.y > 1) s.vy *= -1;
-          ctx.beginPath();
-          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-          ctx.fillStyle = "rgba(127, 178, 255, 0.36)";
-          ctx.fill();
-        }
-      }
-      requestAnimationFrame(tick);
-    }
-    tick();
-  }
-
-  function initReadingBarAndPageTransition() {
-    var bar = document.getElementById("ay-read-bar");
-    if (!bar) {
-      bar = document.createElement("div");
-      bar.id = "ay-read-bar";
-      document.body.appendChild(bar);
-      window.addEventListener("scroll", function () {
-        var docH = document.documentElement.scrollHeight - window.innerHeight;
-        var pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
-        bar.style.width = pct.toFixed(1) + "%";
-      }, { passive: true });
-    }
-    bar.style.width = "0%";
-
-    var content = document.querySelector(".md-content__inner");
-    if (content) {
-      content.classList.remove("ay-page-enter");
-      void content.offsetWidth;
-      content.classList.add("ay-page-enter");
-    }
   }
 
   function bootstrapAllPages() {
     initGlobalBgCanvas();
-    initReadingBarAndPageTransition();
-    initHomeInteractive();
+    initReadingBar();
+    initHomeWidgets();
+    bindCopyButtons();
+    initScrollAnimatedBlocks();
   }
 
-  // Run immediately if DOM already loaded (after Material bundle!), AND bind document$/DOMContentLoaded
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", bootstrapAllPages);
   } else {
