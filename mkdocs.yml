@@ -10,8 +10,8 @@ theme:
   logo: assets/logo.svg
   favicon: assets/logo.svg
   font:
-    text: Plus Jakarta Sans
-    code: JetBrains Mono
+    text: Poppins
+    code: Fira Code
   icon:
     repo: fontawesome/brands/github
   palette:
@@ -24,7 +24,7 @@ theme:
         name: Switch to light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: slate
+      primary: indigo
       accent: cyan
       toggle:
         icon: material/weather-night
@@ -47,6 +47,9 @@ theme:
 
 extra_css:
   - stylesheets/extra.css
+
+extra_javascript:
+  - javascripts/aycalls-ui.js
 
 extra:
   generator: false
