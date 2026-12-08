@@ -5,54 +5,75 @@ hide:
 title: Home
 ---
 
-<div class="ay-cosmic-hero">
-<div class="ay-orbit-tags">
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>Python 3.10+</span>
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>PyAV In-Process</span>
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>NumPy 7-Preset DSP</span>
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>aiortc 1-RTT ICE</span>
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>Kurigram Layer 234</span>
-<span class="ay-tech-pill"><span class="ay-tech-dot"></span>yt_fast + SaavnAPI</span>
+<div id="ay-splash" class="ay-splash">
+<div class="ay-splash-orbs">
+<span class="ay-splash-node" style="--tx: 0px; --ty: -155px;">Python 3.10+</span>
+<span class="ay-splash-node" style="--tx: 165px; --ty: -50px;">PyAV</span>
+<span class="ay-splash-node" style="--tx: 105px; --ty: 135px;">NumPy DSP</span>
+<span class="ay-splash-node" style="--tx: -105px; --ty: 135px;">aiortc ICE</span>
+<span class="ay-splash-node" style="--tx: -165px; --ty: -50px;">yt_fast</span>
+<div class="ay-splash-shader ay-splash-shader--video">VIDEO</div>
+<div class="ay-splash-shader ay-splash-shader--mic">
+<svg viewBox="0 0 24 24" width="46" height="46" fill="#FFFFFF" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3m5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11z"/></svg>
+</div>
+<div class="ay-splash-shader ay-splash-shader--quit">LEAVE</div>
+</div>
+<div class="ay-splash-label">Connecting Telegram SFU · click anywhere to enter</div>
 </div>
 
+<div class="ay-cosmic-hero">
+<canvas id="ay-aurora-canvas"></canvas>
+
+<div class="ay-hero-inner">
 <div class="ay-vc-stage">
-<div class="ay-vc-topbar">
 <span class="ay-vc-live"><span class="ay-vc-live-dot"></span><span data-ay-status>48 kHz Stereo Opus · Live PCM</span></span>
-<span>1-RTT ICE · 77 ms</span>
+<div class="ay-mini-actions">
+<button type="button" class="ay-mini-orb" data-ay-action="video">Video</button>
+<button type="button" class="ay-mini-orb ay-mini-orb--mic" data-ay-action="mic">Mic</button>
+<button type="button" class="ay-mini-orb ay-mini-orb--leave" data-ay-action="leave">Leave</button>
+<button type="button" class="ay-mini-orb" data-ay-action="filter">DSP: NONE</button>
 </div>
-<div class="ay-vc-shader-row">
-<button type="button" class="ay-orb-btn ay-orb-btn--side" data-ay-action="video" title="Toggle 720p H.264 Video">
-<span>VIDEO</span>
-<span>720p</span>
-</button>
-<button type="button" class="ay-orb-btn ay-orb-btn--mic" data-ay-action="mic" title="Pause / Resume PCM Audio">
-<span class="ay-eq" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></span>
-</button>
-<button type="button" class="ay-orb-btn ay-orb-btn--side ay-orb-btn--leave" data-ay-action="leave" title="Simulate Leave / Rejoin">
-<span>LEAVE</span>
-<span>CALL</span>
-</button>
-</div>
-<button type="button" class="ay-vc-filter-btn" data-ay-action="filter">DSP: NONE</button>
-<div class="ay-vc-hint">Interactive preview — click Video, Mic, Leave, or DSP</div>
 </div>
 
 <h1 class="ay-hero-heading">Telegram Voice &amp; Video Calls, <span class="ay-gradient-text">Reimagined</span></h1>
 <p class="ay-hero-lead">
-Pure-Python streaming engine for Telegram Groups &amp; Channels built with <strong>PyAV</strong>, <strong>NumPy Live DSP</strong>, <strong>1-RTT WebRTC ICE</strong>, and built-in <strong>YouTube (<code>yt_fast</code>) + JioSaavn</strong> extraction — up to <strong>15.4x faster</strong> import and <strong>6.25x faster</strong> YouTube playback than legacy stacks.
+Ultra-fast Telegram Group &amp; Channel streaming engine built in pure Python with <strong>PyAV</strong>, <strong>1-RTT WebRTC ICE</strong>, <strong>NumPy Live DSP</strong>, and native <strong>YouTube (<code>yt_fast</code>) + JioSaavn</strong> extraction.
 </p>
 
 <div class="ay-cta-row">
 <a class="ay-white-btn" href="getting-started/installation/">Get Started <span>&rarr;</span></a>
 <a class="ay-glass-btn" href="api/client/">API Reference</a>
 <a class="ay-glass-btn" href="guides/migration-from-pytgcalls/">PyTgCalls Migration</a>
-<a class="ay-glass-btn" href="changelog/">Changelog v0.7.0</a>
+<button type="button" id="ay-replay-splash" class="ay-glass-btn">Replay Intro</button>
 </div>
 
 <button type="button" class="ay-install-pill" data-ay-copy='pip install -U "aytgcalls[all]"'>
 <span>$ pip install -U "aytgcalls[all]"</span>
 <span class="ay-copy-tag" data-ay-copy-label>Copy</span>
 </button>
+</div>
+
+<div class="ay-vscode">
+<div class="ay-vsc-top">
+<div class="ay-vsc-dots"><span></span><span></span><span></span></div>
+<span>aytgcalls-bot — Visual Studio Code (v0.7.0)</span>
+<span>Kurigram Layer 234</span>
+</div>
+<div class="ay-vsc-body">
+<div class="ay-vsc-sidebar">
+<div class="ay-vsc-folder">Explorer</div>
+<button type="button" class="ay-vsc-file is-active" data-ay-vsc-file="bot.py">bot.py</button>
+<button type="button" class="ay-vsc-file" data-ay-vsc-file="dsp_effects.py">dsp_effects.py</button>
+<button type="button" class="ay-vsc-file" data-ay-vsc-file="channel_live.py">channel_live.py</button>
+<button type="button" class="ay-vsc-file" data-ay-vsc-file="migrate.py">migrate.py</button>
+</div>
+<div class="ay-vsc-editor">
+<div class="ay-vsc-tabs"><span data-ay-vsc-tab>bot.py</span></div>
+<div class="ay-vsc-code" data-ay-vsc-code></div>
+<div class="ay-vsc-term" data-ay-vsc-term>[aytgcalls 0.7.0] PyAV first frame: 2.23 ms · 1-RTT ICE: 77.1 ms · yt_fast: 199 ms</div>
+</div>
+</div>
+</div>
 </div>
 
 <div class="ay-kpi-grid">
@@ -80,73 +101,86 @@ Pure-Python streaming engine for Telegram Groups &amp; Channels built with <stro
 
 ---
 
-## :material-code-braces: Start Like PyTgCalls — In Seconds
+## :material-waveform: Live NumPy DSP Engine (Click to Preview Spectrum)
 
-=== "AyClient (Recommended)"
+<div class="ay-dsp-panel">
+<div class="ay-dsp-pills">
+<button type="button" class="ay-dsp-btn" data-ay-dsp="NONE">NONE</button>
+<button type="button" class="ay-dsp-btn is-active" data-ay-dsp="BASS_BOOST">BASS_BOOST</button>
+<button type="button" class="ay-dsp-btn" data-ay-dsp="TREBLE_BOOST">TREBLE_BOOST</button>
+<button type="button" class="ay-dsp-btn" data-ay-dsp="EIGHT_D">EIGHT_D</button>
+<button type="button" class="ay-dsp-btn" data-ay-dsp="KARAOKE">KARAOKE</button>
+<button type="button" class="ay-dsp-btn" data-ay-dsp="SOFT">SOFT</button>
+<button type="button" class="ay-dsp-btn" data-ay-dsp="NIGHTCORE">NIGHTCORE</button>
+</div>
+<canvas id="ay-dsp-canvas"></canvas>
+</div>
 
-    ```python
-    from aytgcalls import AyClient, AyCreds, AudioFilter, VideoQuality, install_fast_loop
+---
 
-    install_fast_loop()
-    client = AyClient(AyCreds.from_env(), bot=bot_client)
-    await client.start()
+## :material-speedometer: Live Telegram VC Benchmarks (`aytgcalls` vs `py-tgcalls 3.0.1`)
 
-    # Plays local files, YouTube queries/URLs, JioSaavn, HTTPS, or Telegram Messages
-    await client.play(-1001234567890, "yt:Kesariya")
-    await client.play_video(-1001234567890, "cover.jpg", quality=VideoQuality.HD_720p)
+<div class="ay-bench-grid">
+<div class="ay-bench-card">
+<div class="ay-bench-head">
+<span class="ay-bench-title">Cold Module Import</span>
+<span class="ay-bench-badge">15.4x faster</span>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>aytgcalls</span><strong>116.20 ms</strong></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--fast" style="--w: 7%;"></div></div>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>py-tgcalls 3.0.1</span><span>1,790.81 ms</span></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--legacy" style="--w: 100%;"></div></div>
+</div>
+</div>
 
-    # Real-time NumPy DSP + seeking + queue control without restarts
-    await client.set_filter(-1001234567890, AudioFilter.EIGHT_D)
-    await client.set_volume(-1001234567890, 125)
-    await client.seek(-1001234567890, 60.0)
-    await client.skip(-1001234567890)
-    ```
+<div class="ay-bench-card">
+<div class="ay-bench-head">
+<span class="ay-bench-title">YouTube Search + Play (yt:Kesariya)</span>
+<span class="ay-bench-badge">6.25x faster</span>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>aytgcalls (yt_fast)</span><strong>806.85 ms</strong></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--fast" style="--w: 16%;"></div></div>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>py-tgcalls + yt-dlp</span><span>5,040.76 ms</span></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--legacy" style="--w: 100%;"></div></div>
+</div>
+</div>
 
-=== "AyFac (Attach to Client)"
+<div class="ay-bench-card">
+<div class="ay-bench-head">
+<span class="ay-bench-title">Mid-Call Local Track Switch</span>
+<span class="ay-bench-badge">96.4x faster</span>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>aytgcalls (PyAV)</span><strong>1.02 ms</strong></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--fast" style="--w: 3%;"></div></div>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>py-tgcalls 3.0.1</span><span>98.34 ms</span></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--legacy" style="--w: 100%;"></div></div>
+</div>
+</div>
 
-    ```python
-    from pyrogram import Client
-    from aytgcalls import AyFac
-
-    user = Client("assistant", api_id=..., api_hash=..., session_string=...)
-    calls = AyFac(user, bot=bot_client)
-
-    await user.start()
-    await calls.play(chat_id, "saavn:Kesariya")
-    await calls.pause(chat_id)
-    await calls.resume(chat_id)
-    await calls.leave(chat_id)
-    ```
-
-=== "AyCall (Events & Callbacks)"
-
-    ```python
-    from aytgcalls import AyCall, DisconnectReason, StreamEndReason
-
-    call = AyCall(user, chat_id, bot=bot_client)
-
-    @call.on_stream_end
-    async def on_end(call_obj, source, reason: StreamEndReason):
-        print("Finished:", source.display_name, reason)
-
-    @call.on_disconnect
-    async def on_dc(call_obj, reason: DisconnectReason):
-        print("Disconnected:", reason)
-
-    await call.play("song.mp3")
-    ```
-
-=== "Migrating from py-tgcalls?"
-
-    ```python
-    # py-tgcalls 3.x                          ->  aytgcalls 0.7.0
-    # call_py = PyTgCalls(app)                 ->  calls = AyFac(app)
-    # await call_py.start()                    ->  await app.start()
-    # await call_py.play(c, MediaStream(...))  ->  await calls.play(c, "song.mp3")
-    # await call_py.pause_stream(c)            ->  await calls.pause(c)
-    # await call_py.change_volume_call(c, 80)  ->  await calls.set_volume(c, 80)
-    # await call_py.leave_call(c)              ->  await calls.leave(c)
-    ```
+<div class="ay-bench-card">
+<div class="ay-bench-head">
+<span class="ay-bench-title">Mid-Call YouTube URL Switch</span>
+<span class="ay-bench-badge">7.1x faster</span>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>aytgcalls (yt_fast)</span><strong>377.46 ms</strong></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--fast" style="--w: 14%;"></div></div>
+</div>
+<div class="ay-bar-row">
+<div class="ay-bar-meta"><span>py-tgcalls + yt-dlp</span><span>2,679.05 ms</span></div>
+<div class="ay-bar-track"><div class="ay-bar-fill ay-bar-fill--legacy" style="--w: 100%;"></div></div>
+</div>
+</div>
+</div>
 
 ---
 
@@ -205,12 +239,6 @@ Pure-Python streaming engine for Telegram Groups &amp; Channels built with <stro
 </div>
 
 ---
-
-## :material-chart-timeline-variant: Live Benchmark Comparison
-
-<div class="ay-visual-frame">
-<img src="assets/comparison.svg" alt="aytgcalls vs py-tgcalls Feature & Benchmark Comparison"/>
-</div>
 
 !!! warning "Kurigram vs Pyrogram Namespace"
     `aytgcalls` depends on **`kurigram`** (which imports as `pyrogram` using Layer 234 TL schemas). Uninstall vanilla `pyrogram` or `pyrofork` before installing `aytgcalls`:
