@@ -978,3 +978,159 @@ body.ay-is-home .md-content__inner::before {
   .ay-vsc-folder { display: none; }
   .ay-vsc-file { width: auto; white-space: nowrap; }
 }
+
+/* =========================================================
+   4. GLOBAL SUBPAGE ANIMATIONS, AURORA BACKDROP & SUBHERO
+   ========================================================= */
+#ay-global-bg {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.72;
+}
+
+#ay-read-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  width: 0%;
+  z-index: 9998;
+  background: linear-gradient(90deg, #22D3EE 0%, #818CF8 50%, #F472B6 100%);
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.75);
+  pointer-events: none;
+  transition: width 0.08s linear;
+}
+
+.md-container,
+.md-main,
+.md-footer {
+  position: relative;
+  z-index: 1;
+}
+
+/* Smooth page enter animation on every route */
+.md-content__inner.ay-page-enter {
+  animation: ayPageEnter 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes ayPageEnter {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Staggered card/block pop without risking stuck opacity */
+body:not(.ay-is-home) .md-content__inner h2,
+body:not(.ay-is-home) .md-content__inner pre,
+body:not(.ay-is-home) .md-content__inner table:not([class]),
+body:not(.ay-is-home) .md-content__inner .admonition,
+body:not(.ay-is-home) .md-content__inner .tabbed-set,
+body:not(.ay-is-home) .md-content__inner .grid.cards > ul > li {
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+body:not(.ay-is-home) .md-content__inner pre:hover,
+body:not(.ay-is-home) .md-content__inner .admonition:hover,
+body:not(.ay-is-home) .md-content__inner .tabbed-set:hover {
+  border-color: var(--ay-border-hover);
+  box-shadow: 0 16px 38px -18px rgba(55, 125, 246, 0.38);
+}
+
+/* Sidebar sleek hover & active neon indicator */
+.md-nav__link {
+  border-radius: 8px;
+  padding: 0.28rem 0.55rem;
+  transition: background 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+.md-nav__link:hover {
+  background: rgba(127, 178, 255, 0.08);
+  transform: translateX(3px);
+}
+
+.md-nav__link--active {
+  background: rgba(55, 125, 246, 0.16) !important;
+  color: #7FB2FF !important;
+  font-weight: 600 !important;
+  box-shadow: inset 3px 0 0 #38BDF8;
+}
+
+/* Subpage Animated Cosmic Banner (.ay-subhero) */
+.ay-subhero {
+  position: relative;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid rgba(127, 178, 255, 0.24);
+  background:
+    radial-gradient(80% 90% at 15% 15%, rgba(55, 125, 246, 0.24), transparent 65%),
+    radial-gradient(70% 80% at 88% 85%, rgba(195, 166, 255, 0.16), transparent 65%),
+    rgba(12, 19, 48, 0.86);
+  backdrop-filter: blur(16px);
+  padding: 1.55rem 1.65rem;
+  margin-bottom: 1.75rem;
+  box-shadow: 0 22px 50px -22px rgba(2, 6, 23, 0.85);
+}
+
+.ay-subhero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(120deg, transparent 35%, rgba(127, 178, 255, 0.08) 50%, transparent 65%);
+  transform: translateX(-100%);
+  animation: aySubShine 6.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes aySubShine {
+  0%, 70% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.ay-subhero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #93C5FD;
+  background: rgba(55, 125, 246, 0.15);
+  border: 1px solid rgba(127, 178, 255, 0.3);
+  border-radius: 999px;
+  padding: 0.24rem 0.72rem;
+  margin-bottom: 0.7rem;
+}
+
+.ay-subhero-title {
+  font-size: clamp(1.45rem, 2.8vw, 2.05rem) !important;
+  font-weight: 700 !important;
+  line-height: 1.18 !important;
+  margin: 0 0 0.45rem 0 !important;
+  border: none !important;
+  padding: 0 !important;
+  color: #FFFFFF !important;
+}
+
+.ay-subhero-desc {
+  color: #C9D4F5;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  margin: 0 0 0.9rem 0;
+  max-width: 680px;
+}
+
+.ay-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #38BDF8, #6366F1);
+  color: #FFFFFF;
+  font-size: 0.68rem;
+  font-weight: 700;
+  margin-right: 0.4rem;
+}

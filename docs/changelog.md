@@ -1,6 +1,14 @@
-# Changelog
+---
+title: Changelog
+---
 
-All notable releases of **aytgcalls** from `0.1.0` to `0.7.0`, verified from git history.
+<div class="ay-subhero">
+<div class="ay-subhero-pill"><span class="ay-vc-live-dot"></span> Release Timeline · v0.1.0 &rarr; v0.7.0</div>
+<h1 class="ay-subhero-title">Complete <span class="ay-gradient-text">Release History</span></h1>
+<p class="ay-subhero-desc">
+Every milestone of <strong>aytgcalls</strong> from initial pure-Python WebRTC audio (<code>0.1.0</code>) to in-process PyAV, live NumPy DSP, Layer 234 Channel streams, and <code>yt_fast</code> (<code>0.7.0</code>).
+</p>
+</div>
 
 ---
 

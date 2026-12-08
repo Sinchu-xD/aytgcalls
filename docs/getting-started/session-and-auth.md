@@ -1,4 +1,14 @@
-# Session & Authentication
+---
+title: Session & Authentication
+---
+
+<div class="ay-subhero">
+<div class="ay-subhero-pill"><span class="ay-vc-live-dot"></span> Getting Started · MTProto Auth & Bot + Assistant</div>
+<h1 class="ay-subhero-title">Session &amp; <span class="ay-gradient-text">Authentication</span></h1>
+<p class="ay-subhero-desc">
+Telegram voice chats require a user session (<code>API_ID</code> + <code>API_HASH</code> + <code>STRING_SESSION</code>) as your streaming assistant, paired cleanly with an optional <code>BOT_TOKEN</code> command bot.
+</p>
+</div>
 
 ## Why a User Session Is Required
 

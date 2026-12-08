@@ -363,9 +363,9 @@
       loadFile("bot.py");
     }
 
-    // Copy install command
-    var copyBtn = document.querySelector("[data-ay-copy]");
-    if (copyBtn && copyBtn.dataset.ayBound !== "1") {
+    // Copy install command (works on Home AND subpages like Installation!)
+    document.querySelectorAll("[data-ay-copy]").forEach(function (copyBtn) {
+      if (copyBtn.dataset.ayBound === "1") return;
       copyBtn.dataset.ayBound = "1";
       copyBtn.addEventListener("click", function () {
         var cmd = copyBtn.getAttribute("data-ay-copy") || 'pip install -U "aytgcalls[all]"';
@@ -380,7 +380,7 @@
           });
         }
       });
-    }
+    });
 
     // Animate benchmark bars when visible (always visible fallback!)
     document.querySelectorAll(".ay-bench-card").forEach(function (el) {
@@ -400,13 +400,111 @@
     });
   }
 
-  // Run immediately if DOM already loaded (after Material bundle!), AND bind document$/DOMContentLoaded
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", initHomeInteractive);
-  } else {
+  function initGlobalBgCanvas() {
+    var existing = document.getElementById("ay-global-bg");
+    if (!existing) {
+      existing = document.createElement("canvas");
+      existing.id = "ay-global-bg";
+      document.body.insertBefore(existing, document.body.firstChild);
+    }
+    if (existing.dataset.ayRunning === "1") return;
+    existing.dataset.ayRunning = "1";
+    var ctx = existing.getContext("2d");
+    if (!ctx) return;
+
+    var w = 0, h = 0;
+    var stars = [];
+    for (var i = 0; i < 42; i++) {
+      stars.push({
+        x: Math.random(),
+        y: Math.random(),
+        vx: (Math.random() - 0.5) * 0.00028,
+        vy: (Math.random() - 0.5) * 0.00028,
+        r: 1 + Math.random() * 1.8
+      });
+    }
+
+    function resize() {
+      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      existing.width = Math.floor(w * dpr);
+      existing.height = Math.floor(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
+    var phase = 0;
+    function tick() {
+      phase += 0.012;
+      ctx.clearRect(0, 0, w, h);
+
+      if (!document.body.classList.contains("ay-is-home")) {
+        // Soft ambient wave + drifting starlight behind all docs subpages
+        ctx.beginPath();
+        for (var x = 0; x <= w; x += 24) {
+          var n = x / Math.max(1, w);
+          var y = h * 0.22 + Math.sin(n * 5 + phase) * 28 * Math.sin(n * Math.PI);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        for (var i = 0; i < stars.length; i++) {
+          var s = stars[i];
+          s.x += s.vx;
+          s.y += s.vy;
+          if (s.x < 0 || s.x > 1) s.vx *= -1;
+          if (s.y < 0 || s.y > 1) s.vy *= -1;
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fillStyle = "rgba(127, 178, 255, 0.36)";
+          ctx.fill();
+        }
+      }
+      requestAnimationFrame(tick);
+    }
+    tick();
+  }
+
+  function initReadingBarAndPageTransition() {
+    var bar = document.getElementById("ay-read-bar");
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.id = "ay-read-bar";
+      document.body.appendChild(bar);
+      window.addEventListener("scroll", function () {
+        var docH = document.documentElement.scrollHeight - window.innerHeight;
+        var pct = docH > 0 ? Math.min(100, Math.max(0, (window.scrollY / docH) * 100)) : 0;
+        bar.style.width = pct.toFixed(1) + "%";
+      }, { passive: true });
+    }
+    bar.style.width = "0%";
+
+    var content = document.querySelector(".md-content__inner");
+    if (content) {
+      content.classList.remove("ay-page-enter");
+      void content.offsetWidth;
+      content.classList.add("ay-page-enter");
+    }
+  }
+
+  function bootstrapAllPages() {
+    initGlobalBgCanvas();
+    initReadingBarAndPageTransition();
     initHomeInteractive();
   }
+
+  // Run immediately if DOM already loaded (after Material bundle!), AND bind document$/DOMContentLoaded
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bootstrapAllPages);
+  } else {
+    bootstrapAllPages();
+  }
   if (typeof document$ !== "undefined" && document$.subscribe) {
-    document$.subscribe(initHomeInteractive);
+    document$.subscribe(bootstrapAllPages);
   }
 })();
