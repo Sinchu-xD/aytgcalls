@@ -4,7 +4,7 @@
 
 Every filter runs vectorized in **NumPy** directly on 20 ms stereo s16le frames with continuous filter state across frames — meaning **zero clicks** and **zero FFmpeg restarts** when toggling mid-song:
 
-```python
+```python title="live_dsp.py" linenums="1"
 from aytgcalls import AudioFilter
 
 await client.set_filter(chat_id, AudioFilter.BASS_BOOST)
@@ -31,7 +31,7 @@ await client.volume(chat_id, 140)             # 0..200% real-time PCM gain
 
 By default (`force=False`), calling `play()` when a track is already active appends the source to the chat's `TrackQueue` and pre-resolves queued URLs in the background (`prefetch_next=True`):
 
-```python
+```python title="queue_playback.py" linenums="1"
 # Track 1 starts immediately (~770 ms warm join, ~1 ms switch)
 track1, started = await client.play(chat_id, "yt:Kesariya")
 
@@ -46,7 +46,7 @@ await client.play(chat_id, "urgent.mp3", force=True)
 
 ### Queue Manipulation & Loop Modes
 
-```python
+```python title="queue_controls.py" linenums="1"
 from aytgcalls import LoopMode
 
 await client.skip(chat_id)             # advance to next queued track

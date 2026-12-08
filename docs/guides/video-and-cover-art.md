@@ -8,7 +8,7 @@
 
 ### 1. Audio + Video Together
 
-```python
+```python title="play_video.py" linenums="1"
 from aytgcalls import VideoQuality
 
 await client.play(
@@ -23,7 +23,7 @@ await client.play(
 
 Play audio separately (e.g. `saavn:Kesariya` or `yt:Alone`) while streaming a local MP4 or cover image:
 
-```python
+```python title="cover_art_stream.py" linenums="1"
 await client.play(chat_id, "saavn:Kesariya")
 await client.play_video(chat_id, "album_art.jpg", quality=VideoQuality.HD_720p)
 

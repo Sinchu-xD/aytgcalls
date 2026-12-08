@@ -30,9 +30,10 @@ To stream audio or video into a voice chat, your assistant account must authenti
 
 Run an interactive one-liner with Kurigram (using a disposable **assistant** Telegram account, never your main account if running public bots):
 
-```python
+```python title="generate_session.py" linenums="1"
 import asyncio
 from pyrogram import Client
+
 
 async def main() -> None:
     app = Client(
@@ -42,7 +43,9 @@ async def main() -> None:
         in_memory=True,
     )
     async with app:
-        print("\nSTRING_SESSION=" + await app.export_session_string())
+        session = await app.export_session_string()
+        print(f"\nSTRING_SESSION={session}")
+
 
 asyncio.run(main())
 ```
@@ -51,27 +54,58 @@ asyncio.run(main())
 
 ## Environment Variables & `AyCreds`
 
-Never hardcode secrets in your repository. Export them as environment variables (or load from `.env`):
+Never hardcode secrets in your repository. Store them in environment variables or a local `.env` file:
 
-```bash
-export API_ID=12345678
-export API_HASH="0123456789abcdef0123456789abcdef"
-export STRING_SESSION="1BQANOTE..."
-export BOT_TOKEN="123456:ABC-DEF..."           # optional, only for command bot
-export AYTUBE_COOKIES_FILE="/path/to/cookies.txt"  # recommended for YouTube
-```
+| Variable | Required? | Purpose |
+|---|---|---|
+| `API_ID` | Yes | Numeric Telegram API ID from `my.telegram.org` |
+| `API_HASH` | Yes | 32-char Telegram API Hash |
+| `STRING_SESSION` | Yes | Kurigram user session string for the VC assistant account |
+| `BOT_TOKEN` | Optional | Command bot token (`@BotFather`) for `/play`, `/skip`, auto-invite |
+| `AYTUBE_COOKIES_FILE` | Recommended | Path to Netscape `cookies.txt` for fast YouTube (`yt_fast` / `aytube`) |
 
-Then load cleanly in Python via `AyCreds` (`TelegramCredentials`):
+=== "Linux / macOS (export)"
 
-```python
-from aytgcalls import AyClient, AyCreds
+    ```bash title="terminal.sh" linenums="1"
+    export API_ID=12345678
+    export API_HASH="0123456789abcdef0123456789abcdef"
+    export STRING_SESSION="1BQANOTE..."
+    export BOT_TOKEN="123456:ABC-DEF..."
+    export AYTUBE_COOKIES_FILE="/path/to/cookies.txt"
+    ```
 
-creds = AyCreds.from_env()  # supports prefix="ASSISTANT_" as well
-creds.require()             # fails loudly with missing env names if incomplete
+=== ".env File"
 
-client = AyClient(creds)
-await client.start()
-```
+    ```dotenv title=".env" linenums="1"
+    API_ID=12345678
+    API_HASH=0123456789abcdef0123456789abcdef
+    STRING_SESSION=1BQANOTE...
+    BOT_TOKEN=123456:ABC-DEF...
+    AYTUBE_COOKIES_FILE=/path/to/cookies.txt
+    ```
+
+=== "Python (`AyCreds`)"
+
+    ```python title="auth_client.py" linenums="1"
+    from aytgcalls import AyClient, AyCreds, install_fast_loop
+
+    install_fast_loop()
+    creds = AyCreds.from_env().require()  # raises loudly if any key is missing
+
+    client = AyClient(creds)
+    await client.start()
+    ```
+
+=== "Custom Prefix (`ASSISTANT_`)"
+
+    ```python title="multi_account.py" linenums="1"
+    from aytgcalls import AyClient, AyCreds
+
+    # Reads ASSISTANT_API_ID, ASSISTANT_API_HASH, ASSISTANT_STRING_SESSION
+    creds = AyCreds.from_env(prefix="ASSISTANT_").require()
+    client = AyClient(creds)
+    await client.start()
+    ```
 
 !!! tip "Bot + Assistant Together"
     Pass `bot=bot_client` to `AyClient(creds, bot=bot_client)` or `AyFac(user_client, bot=bot_client)` so `aytgcalls` can automatically invite your assistant into private groups/channels via invite link and approve join requests!

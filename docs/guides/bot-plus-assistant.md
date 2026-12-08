@@ -11,7 +11,7 @@ Because Telegram restricts `phone.joinGroupCall` to **user accounts**, productio
 
 Pass `bot=bot_client` into `AyClient` so the assistant can automatically export invite links and approve its own join requests when added to a new group or channel:
 
-```python
+```python title="music_bot.py" linenums="1"
 import asyncio
 from pyrogram import Client, filters
 from pyrogram.types import Message

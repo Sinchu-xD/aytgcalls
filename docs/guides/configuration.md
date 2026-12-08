@@ -2,7 +2,7 @@
 
 Customize behavior via `CallConfig` (alias `AyConfig`) or `AYTGCALLS_*` environment variables:
 
-```python
+```python title="config_tuning.py" linenums="1"
 from aytgcalls import AyClient, AyConfig, AyCreds, install_fast_loop
 
 install_fast_loop()  # installs uvloop on Linux/macOS

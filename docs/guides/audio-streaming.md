@@ -38,7 +38,9 @@ GoogleVideo CDN (`googlevideo.com`) may return temporary `403` responses for ~5 
 
 ## Seeking & Raw PCM Frames
 
-```python
+```python title="seek_and_raw_pcm.py" linenums="1"
+from aytgcalls import AudioSource, SourceKind
+
 # Seek / jump during playback (local files AND HTTP URLs via Range)
 await client.seek(chat_id, 75.0)
 await client.forward(chat_id, 15.0)
@@ -46,8 +48,6 @@ await client.rewind(chat_id, 10.0)
 await client.replay(chat_id)
 
 # Push custom 48 kHz stereo s16le PCM bytes directly
-from aytgcalls import AudioSource, SourceKind
-
 await client.play(chat_id, AudioSource(uri="raw", kind=SourceKind.RAW_PCM))
 await client.send_frame(chat_id, pcm_bytes_48khz_stereo_s16le)
 ```

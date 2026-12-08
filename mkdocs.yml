@@ -45,7 +45,7 @@ theme:
     - toc.follow
 
 extra_css:
-  - stylesheets/ay-theme-v6.css
+  - stylesheets/ay-theme-v7.css
 
 extra_javascript:
   - javascripts/ay-theme-v6.js

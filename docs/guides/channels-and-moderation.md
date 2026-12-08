@@ -6,7 +6,7 @@
 
 ## Streaming in a Channel or Linked Channel
 
-```python
+```python title="channel_live.py" linenums="1"
 # Join & broadcast directly as the channel itself (auto-starts live stream if none active)
 await client.play("@mychannel", "yt:Alone Alan Walker", join_as="channel", auto_start=True)
 
@@ -26,7 +26,7 @@ client = AyClient(
 
 ## Live Stream Chat, Participants & Admin Controls
 
-```python
+```python title="channel_moderation.py" linenums="1"
 # Send a message inside the live voice chat / channel live stream
 await client.send_call_message("@mychannel", "Now streaming live!")
 

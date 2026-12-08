@@ -61,7 +61,7 @@ Zero CMake/compiler pain. Prebuilt <code>PyAV</code>, <code>NumPy</code>, and <c
 
 Recommended clean install (removes conflicting Pyrogram forks automatically):
 
-```bash
+```bash title="install.sh" linenums="1"
 pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
 pip install -U "aytgcalls[all]"
 ```
@@ -80,7 +80,7 @@ pip install -U "aytgcalls[all]"
 
 ## <span class="ay-step-badge">3</span> Verify Your Environment
 
-```python
+```python title="verify_install.py" linenums="1"
 import aytgcalls
 from aytgcalls import install_fast_loop
 
