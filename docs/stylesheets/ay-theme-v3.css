@@ -926,7 +926,7 @@ body.ay-is-home .md-content__inner::before {
   margin-top: 0.1rem;
 }
 
-@media screen and (max-width: 900px) {
+@media screen and (max-width: 1024px) {
   .ay-kpi-grid, .ay-bench-grid { grid-template-columns: 1fr; }
   .ay-vsc-body { grid-template-columns: 1fr; }
   .ay-vsc-sidebar {
