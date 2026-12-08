@@ -10,7 +10,7 @@
 <a href="https://pypi.org/project/aytgcalls/"><img src="https://img.shields.io/pypi/pyversions/aytgcalls?style=flat-square&logo=python&logoColor=white&color=6366f1" alt="Python"/></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f59e0b?style=flat-square" alt="MIT"/></a>
 
-<sub><a href="#quick-start">Quick Start</a> · <a href="WHY_AYTGCALLS.md">Why AyCalls?</a> · <a href="#benchmarks">Live Benchmarks</a> · <a href="#features">All Features</a> · <a href="#comparison">Comparison</a> · <a href="#architecture">Architecture</a> · <a href="#api-and-config">API &amp; Config</a></sub>
+<sub><a href="#quick-start">Quick Start</a> · <a href="https://sinchu-xd.github.io/aytgcalls/">Docs Site</a> · <a href="WHY_AYTGCALLS.md">Why AyCalls?</a> · <a href="#benchmarks">Live Benchmarks</a> · <a href="#features">All Features</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="#api-and-config">API &amp; Config</a></sub>
 
 </div>
 
@@ -182,5 +182,5 @@ config = AyConfig(
 
 <div align="center">
   <img src="assets/logo.svg" alt="AyCalls" width="40"/><br/>
-  <sub><a href="WHY_AYTGCALLS.md">Why AyCalls?</a> · <a href="PROTOCOL.md">Protocol Spec</a> · <a href="examples/">Examples</a> · <a href="LICENSE">MIT License</a> · Built by <a href="https://github.com/Sinchu-xD">Sinchu-xD</a></sub>
+  <sub><a href="https://sinchu-xd.github.io/aytgcalls/">Docs Site</a> · <a href="WHY_AYTGCALLS.md">Why AyCalls?</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="PROTOCOL.md">Protocol Spec</a> · <a href="examples/">Examples</a> · <a href="LICENSE">MIT License</a> · Built by <a href="https://github.com/Sinchu-xD">Sinchu-xD</a></sub>
 </div>

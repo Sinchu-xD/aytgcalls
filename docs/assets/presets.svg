@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 190" width="920" height="190" role="img" aria-label="Video Quality, DSP &amp; Channel Presets">
+  <defs>
+    <linearGradient id="scBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Left Panel: Video & Cover Art -->
+  <rect x="2" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#818cf8" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="20" y="16" width="26" height="26" rx="7" fill="#818cf8" fill-opacity="0.18" stroke="#818cf8" stroke-opacity="0.5"/>
+  <polygon points="30,24 39,29 30,34" fill="#818cf8"/>
+  <text x="54" y="34" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Video Quality Presets</text>
+  <text x="20" y="56" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#94a3b8">MP4 · URLs · YouTube · Cover Art Images</text>
+  <g transform="translate(20, 74)">
+    <rect x="0" y="0" width="80" height="28" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-opacity="0.6"/>
+    <text x="40" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11" font-weight="700" fill="#c7d2fe">360p</text>
+    <rect x="88" y="0" width="80" height="28" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-opacity="0.6"/>
+    <text x="128" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11" font-weight="700" fill="#c7d2fe">480p</text>
+    <rect x="176" y="0" width="80" height="28" rx="8" fill="#4f46e5"/>
+    <text x="216" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11" font-weight="700" fill="#ffffff">720p</text>
+
+    <rect x="0" y="38" width="124" height="28" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-opacity="0.6"/>
+    <text x="62" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11" font-weight="700" fill="#c7d2fe">1080p FHD</text>
+    <rect x="132" y="38" width="124" height="28" rx="8" fill="#1e1b4b" stroke="#818cf8" stroke-opacity="0.6"/>
+    <text x="194" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="11" font-weight="700" fill="#c7d2fe">SOURCE</text>
+  </g>
+  <text x="20" y="169" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" fill="#818cf8">pause_video() · resume_video() · seek()</text>
+
+  <!-- Middle Panel: Live NumPy DSP -->
+  <rect x="312" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#f472b6" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="330" y="16" width="26" height="26" rx="7" fill="#f472b6" fill-opacity="0.18" stroke="#f472b6" stroke-opacity="0.5"/>
+  <rect x="336" y="26" width="3" height="8" rx="1.5" fill="#f472b6"/>
+  <rect x="341.5" y="22" width="3" height="14" rx="1.5" fill="#f472b6"/>
+  <rect x="347" y="25" width="3" height="10" rx="1.5" fill="#f472b6"/>
+  <text x="364" y="34" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Live NumPy Audio DSP</text>
+  <text x="330" y="56" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#94a3b8">Switch mid-song without FFmpeg restart</text>
+  <g transform="translate(330, 74)">
+    <rect x="0" y="0" width="96" height="28" rx="8" fill="#db2777"/>
+    <text x="48" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#ffffff">BASS_BOOST</text>
+    <rect x="104" y="0" width="60" height="28" rx="8" fill="#500724" stroke="#f472b6" stroke-opacity="0.6"/>
+    <text x="134" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#fbcfe8">8D</text>
+    <rect x="172" y="0" width="84" height="28" rx="8" fill="#500724" stroke="#f472b6" stroke-opacity="0.6"/>
+    <text x="214" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#fbcfe8">KARAOKE</text>
+
+    <rect x="0" y="38" width="92" height="28" rx="8" fill="#500724" stroke="#f472b6" stroke-opacity="0.6"/>
+    <text x="46" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#fbcfe8">NIGHTCORE</text>
+    <rect x="100" y="38" width="82" height="28" rx="8" fill="#500724" stroke="#f472b6" stroke-opacity="0.6"/>
+    <text x="141" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#fbcfe8">TREBLE</text>
+    <rect x="190" y="38" width="66" height="28" rx="8" fill="#500724" stroke="#f472b6" stroke-opacity="0.6"/>
+    <text x="223" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" font-weight="700" fill="#fbcfe8">SOFT</text>
+  </g>
+  <text x="330" y="169" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" fill="#f472b6">set_filter() · volume(0..200%)</text>
+
+  <!-- Right Panel: Channels & Layer 234 -->
+  <rect x="622" y="2" width="296" height="186" rx="16" fill="url(#scBg)" stroke="#22d3ee" stroke-opacity="0.45" stroke-width="1.5"/>
+  <rect x="640" y="16" width="26" height="26" rx="7" fill="#22d3ee" fill-opacity="0.18" stroke="#22d3ee" stroke-opacity="0.5"/>
+  <circle cx="653" cy="29" r="5" fill="none" stroke="#22d3ee" stroke-width="1.6"/>
+  <circle cx="653" cy="29" r="2" fill="#22d3ee"/>
+  <text x="674" y="34" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#f8fafc">Channels &amp; Layer 234</text>
+  <text x="640" y="56" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#94a3b8">Groups, Channels + yt: &amp; saavn: Ready</text>
+  <g transform="translate(640, 74)">
+    <rect x="0" y="0" width="130" height="28" rx="8" fill="#0891b2"/>
+    <text x="65" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10" font-weight="700" fill="#ffffff">join_as="channel"</text>
+    <rect x="138" y="0" width="118" height="28" rx="8" fill="#083344" stroke="#22d3ee" stroke-opacity="0.6"/>
+    <text x="197" y="18" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10" font-weight="700" fill="#a5f3fc">auto_start=True</text>
+
+    <rect x="0" y="38" width="124" height="28" rx="8" fill="#083344" stroke="#22d3ee" stroke-opacity="0.6"/>
+    <text x="62" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10" font-weight="700" fill="#a5f3fc">yt: &amp; saavn:</text>
+    <rect x="132" y="38" width="124" height="28" rx="8" fill="#083344" stroke="#22d3ee" stroke-opacity="0.6"/>
+    <text x="194" y="56" text-anchor="middle" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10" font-weight="700" fill="#a5f3fc">Chat &amp; Record</text>
+  </g>
+  <text x="640" y="169" font-family="'SFMono-Regular', Consolas, Menlo, monospace" font-size="10.5" fill="#22d3ee">send_call_message() · export_invite()</text>
+</svg>

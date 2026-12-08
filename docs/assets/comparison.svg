@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 420" width="920" height="420" role="img" aria-label="aytgcalls vs py-tgcalls Feature Comparison">
+  <defs>
+    <linearGradient id="cmpBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090d16"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="cmpBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.5"/>
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#f472b6" stop-opacity="0.5"/>
+    </linearGradient>
+    <!-- Vector Icons -->
+    <g id="iconCheck">
+      <circle cx="0" cy="0" r="10" fill="#10b981" fill-opacity="0.18" stroke="#10b981" stroke-width="1.6"/>
+      <path d="M-4.5 0.5 L-1.5 3.5 L4.8 -3.2" fill="none" stroke="#34d399" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g id="iconCross">
+      <circle cx="0" cy="0" r="10" fill="#ef4444" fill-opacity="0.16" stroke="#ef4444" stroke-width="1.6"/>
+      <path d="M-3.5 -3.5 L3.5 3.5 M3.5 -3.5 L-3.5 3.5" fill="none" stroke="#f87171" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="iconWarn">
+      <circle cx="0" cy="0" r="10" fill="#f59e0b" fill-opacity="0.18" stroke="#f59e0b" stroke-width="1.6"/>
+      <path d="M0 -4.2 V1.2" fill="none" stroke="#fbbf24" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="0" cy="4.2" r="1.1" fill="#fbbf24"/>
+    </g>
+  </defs>
+
+  <rect x="2" y="2" width="916" height="416" rx="18" fill="url(#cmpBg)" stroke="url(#cmpBorder)" stroke-width="1.5"/>
+
+  <!-- Header -->
+  <g transform="translate(24, 22)">
+    <rect x="0" y="2" width="28" height="28" rx="8" fill="#818cf8" fill-opacity="0.18" stroke="#818cf8" stroke-opacity="0.5"/>
+    <path d="M9 11 H19 M9 16 H19 M9 21 H15" stroke="#818cf8" stroke-width="2" stroke-linecap="round"/>
+    <text x="40" y="22" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="800" fill="#f8fafc">
+      Feature Comparison
+    </text>
+
+    <!-- Column Badges -->
+    <rect x="430" y="0" width="210" height="34" rx="10" fill="#083344" stroke="#22d3ee" stroke-opacity="0.7"/>
+    <text x="535" y="22" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="800" fill="#22d3ee">aytgcalls 0.7.0</text>
+
+    <rect x="658" y="0" width="210" height="34" rx="10" fill="#1e293b" stroke="#475569"/>
+    <text x="763" y="22" text-anchor="middle" font-family="'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" font-weight="700" fill="#94a3b8">py-tgcalls 3.0.1</text>
+  </g>
+
+  <line x1="24" y1="68" x2="896" y2="68" stroke="#1e293b" stroke-width="1"/>
+
+  <!-- Rows (9 rows x 38px) -->
+  <!-- Row 1 -->
+  <rect x="20" y="74" width="880" height="36" rx="8" fill="#0f172a" fill-opacity="0.65"/>
+  <text x="34" y="97" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Zero C++ ABI / Segfault Risk</text>
+  <use href="#iconCheck" x="472" y="92"/>
+  <text x="492" y="96" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Pure Python + PyAV</text>
+  <use href="#iconCross" x="698" y="92"/>
+  <text x="718" y="96" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">136 MB ntgcalls.so</text>
+
+  <!-- Row 2 -->
+  <text x="34" y="135" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">In-Process Audio &amp; Video Decode</text>
+  <use href="#iconCheck" x="472" y="130"/>
+  <text x="492" y="134" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Zero subprocesses</text>
+  <use href="#iconCross" x="698" y="130"/>
+  <text x="718" y="134" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">Spawns ffprobe + ffmpeg</text>
+
+  <!-- Row 3 -->
+  <rect x="20" y="150" width="880" height="36" rx="8" fill="#0f172a" fill-opacity="0.65"/>
+  <text x="34" y="173" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Built-in Queue, Skip, Loop &amp; Shuffle</text>
+  <use href="#iconCheck" x="472" y="168"/>
+  <text x="492" y="172" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Gapless TrackQueue</text>
+  <use href="#iconCross" x="698" y="168"/>
+  <text x="718" y="172" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">DIY in bot code</text>
+
+  <!-- Row 4 -->
+  <text x="34" y="211" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">YouTube (yt:) &amp; JioSaavn (saavn:)</text>
+  <use href="#iconCheck" x="472" y="206"/>
+  <text x="492" y="210" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">aytube + Saavn + Cache</text>
+  <use href="#iconWarn" x="698" y="206"/>
+  <text x="718" y="210" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">yt-dlp subprocess</text>
+
+  <!-- Row 5 -->
+  <rect x="20" y="226" width="880" height="36" rx="8" fill="#0f172a" fill-opacity="0.65"/>
+  <text x="34" y="249" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Live NumPy DSP (8D, Bass, Karaoke)</text>
+  <use href="#iconCheck" x="472" y="244"/>
+  <text x="492" y="248" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">&lt; 0.05 ms/frame live</text>
+  <use href="#iconCross" x="698" y="244"/>
+  <text x="718" y="248" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">FFmpeg filter restart</text>
+
+  <!-- Row 6 -->
+  <text x="34" y="287" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Cover Art Video + Synced seek()</text>
+  <use href="#iconCheck" x="472" y="282"/>
+  <text x="492" y="286" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Built-in presets</text>
+  <use href="#iconWarn" x="698" y="282"/>
+  <text x="718" y="286" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">Manual -loop 1 args</text>
+
+  <!-- Row 7 -->
+  <rect x="20" y="302" width="880" height="36" rx="8" fill="#0f172a" fill-opacity="0.65"/>
+  <text x="34" y="325" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Channels (join_as="channel", auto_start)</text>
+  <use href="#iconCheck" x="472" y="320"/>
+  <text x="492" y="324" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Layer 234 Native</text>
+  <use href="#iconCheck" x="698" y="320"/>
+  <text x="718" y="324" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">Supported</text>
+
+  <!-- Row 8 -->
+  <text x="34" y="363" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Layer 234 Live Chat &amp; Call Recording</text>
+  <use href="#iconCheck" x="472" y="358"/>
+  <text x="492" y="362" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Built-in methods</text>
+  <use href="#iconCross" x="698" y="358"/>
+  <text x="718" y="362" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">Raw MTProto required</text>
+
+  <!-- Row 9 -->
+  <rect x="20" y="376" width="880" height="34" rx="8" fill="#0f172a" fill-opacity="0.65"/>
+  <text x="34" y="397" font-family="system-ui, sans-serif" font-size="13" font-weight="600" fill="#e2e8f0">Incoming Audio / P2P / RTMP</text>
+  <use href="#iconCross" x="472" y="393"/>
+  <text x="492" y="397" font-family="system-ui, sans-serif" font-size="12.5" fill="#94a3b8">Publish-only</text>
+  <use href="#iconCheck" x="698" y="393"/>
+  <text x="718" y="397" font-family="system-ui, sans-serif" font-size="12.5" font-weight="600" fill="#34d399">Supported</text>
+</svg>

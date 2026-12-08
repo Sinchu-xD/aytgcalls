@@ -1,0 +1,67 @@
+# Session & Authentication
+
+## Why a User Session Is Required
+
+Telegram's MTProto API **does not allow bot accounts (`BOT_TOKEN`) to invoke `phone.joinGroupCall`** or participate in group/channel voice chats.
+
+To stream audio or video into a voice chat, your assistant account must authenticate as a **user session** (`API_ID` + `API_HASH` + `STRING_SESSION`). Your public Telegram Bot (`BOT_TOKEN`) handles commands like `/play` and forwards actions to the assistant — see [Bot + Assistant Pattern](../guides/bot-plus-assistant.md).
+
+---
+
+## Getting `API_ID` and `API_HASH`
+
+1. Log in at [https://my.telegram.org](https://my.telegram.org).
+2. Open **API development tools** and create an application.
+3. Copy your numeric **`API_ID`** and 32-character **`API_HASH`**.
+
+---
+
+## Generating a `STRING_SESSION`
+
+Run an interactive one-liner with Kurigram (using a disposable **assistant** Telegram account, never your main account if running public bots):
+
+```python
+import asyncio
+from pyrogram import Client
+
+async def main() -> None:
+    app = Client(
+        "assistant_gen",
+        api_id=int(input("API_ID: ")),
+        api_hash=input("API_HASH: ").strip(),
+        in_memory=True,
+    )
+    async with app:
+        print("\nSTRING_SESSION=" + await app.export_session_string())
+
+asyncio.run(main())
+```
+
+---
+
+## Environment Variables & `AyCreds`
+
+Never hardcode secrets in your repository. Export them as environment variables (or load from `.env`):
+
+```bash
+export API_ID=12345678
+export API_HASH="0123456789abcdef0123456789abcdef"
+export STRING_SESSION="1BQANOTE..."
+export BOT_TOKEN="123456:ABC-DEF..."           # optional, only for command bot
+export AYTUBE_COOKIES_FILE="/path/to/cookies.txt"  # recommended for YouTube
+```
+
+Then load cleanly in Python via `AyCreds` (`TelegramCredentials`):
+
+```python
+from aytgcalls import AyClient, AyCreds
+
+creds = AyCreds.from_env()  # supports prefix="ASSISTANT_" as well
+creds.require()             # fails loudly with missing env names if incomplete
+
+client = AyClient(creds)
+await client.start()
+```
+
+!!! tip "Bot + Assistant Together"
+    Pass `bot=bot_client` to `AyClient(creds, bot=bot_client)` or `AyFac(user_client, bot=bot_client)` so `aytgcalls` can automatically invite your assistant into private groups/channels via invite link and approve join requests!

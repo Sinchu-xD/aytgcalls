@@ -1,0 +1,82 @@
+site_name: aytgcalls
+site_description: Ultra-fast Telegram Group & Channel Voice/Video streaming engine in pure Python + PyAV + aiortc WebRTC + Kurigram Layer 234 + NumPy Live DSP.
+site_url: https://sinchu-xd.github.io/aytgcalls/
+repo_url: https://github.com/Sinchu-xD/aytgcalls
+repo_name: Sinchu-xD/aytgcalls
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  logo: assets/logo.svg
+  favicon: assets/logo.svg
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: cyan
+      accent: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: cyan
+      accent: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Switch to dark mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.expand
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.code.select
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Home: index.md
+  - Why aytgcalls?: why-aytgcalls.md
+  - Getting Started:
+      - Installation: getting-started/installation.md
+      - Session & Auth: getting-started/session-and-auth.md
+  - Guides:
+      - Audio Streaming: guides/audio-streaming.md
+      - Video & Cover Art: guides/video-and-cover-art.md
+      - DSP Filters & Queue: guides/dsp-and-queue.md
+      - Channels & Layer 234: guides/channels-and-moderation.md
+      - Bot + Assistant Pattern: guides/bot-plus-assistant.md
+      - Configuration & Tuning: guides/configuration.md
+      - Migration from py-tgcalls: guides/migration-from-pytgcalls.md
+  - API Reference:
+      - AyClient: api/client.md
+      - AyFac (GroupCallFactory): api/factory.md
+      - AyCall (GroupCall): api/group-call.md
+      - Types & Enums: api/types.md
+      - Exceptions: api/exceptions.md
+  - Protocol Spec: protocol.md
+  - Changelog: changelog.md

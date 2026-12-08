@@ -105,7 +105,8 @@ dev = [
 [project.urls]
 Homepage = "https://github.com/Sinchu-xD/aytgcalls"
 Repository = "https://github.com/Sinchu-xD/aytgcalls"
-Documentation = "https://github.com/Sinchu-xD/aytgcalls#readme"
+Documentation = "https://sinchu-xd.github.io/aytgcalls/"
+Changelog = "https://github.com/Sinchu-xD/aytgcalls/blob/main/CHANGELOG.md"
 PyPI = "https://pypi.org/project/aytgcalls/"
 Issues = "https://github.com/Sinchu-xD/aytgcalls/issues"
 
