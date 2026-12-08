@@ -9,33 +9,54 @@ theme:
   name: material
   logo: assets/logo.svg
   favicon: assets/logo.svg
+  font:
+    text: Plus Jakarta Sans
+    code: JetBrains Mono
+  icon:
+    repo: fontawesome/brands/github
   palette:
     - media: "(prefers-color-scheme: dark)"
       scheme: slate
-      primary: cyan
-      accent: indigo
+      primary: black
+      accent: cyan
       toggle:
-        icon: material/brightness-7
+        icon: material/weather-sunny
         name: Switch to light mode
     - media: "(prefers-color-scheme: light)"
       scheme: default
-      primary: cyan
-      accent: indigo
+      primary: slate
+      accent: cyan
       toggle:
-        icon: material/brightness-4
+        icon: material/weather-night
         name: Switch to dark mode
   features:
     - navigation.tabs
+    - navigation.tabs.sticky
     - navigation.sections
     - navigation.expand
     - navigation.indexes
+    - navigation.path
     - navigation.top
     - navigation.footer
     - search.suggest
     - search.highlight
     - content.code.copy
     - content.code.select
+    - content.tabs.link
     - toc.follow
+
+extra_css:
+  - stylesheets/extra.css
+
+extra:
+  generator: false
+  social:
+    - icon: fontawesome/brands/github
+      link: https://github.com/Sinchu-xD/aytgcalls
+      name: GitHub
+    - icon: fontawesome/brands/python
+      link: https://pypi.org/project/aytgcalls/
+      name: PyPI
 
 markdown_extensions:
   - admonition
@@ -46,6 +67,9 @@ markdown_extensions:
   - toc:
       permalink: true
   - pymdownx.details
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
   - pymdownx.highlight:
       anchor_linenums: true
   - pymdownx.inlinehilite
@@ -60,7 +84,6 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Why aytgcalls?: why-aytgcalls.md
   - Getting Started:
       - Installation: getting-started/installation.md
       - Session & Auth: getting-started/session-and-auth.md
@@ -78,5 +101,6 @@ nav:
       - AyCall (GroupCall): api/group-call.md
       - Types & Enums: api/types.md
       - Exceptions: api/exceptions.md
+  - Why aytgcalls?: why-aytgcalls.md
   - Protocol Spec: protocol.md
   - Changelog: changelog.md

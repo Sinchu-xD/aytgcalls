@@ -1,81 +1,223 @@
-<div align="center">
-  <img src="assets/banner.svg" alt="aytgcalls — Ultra-Fast Telegram Voice &amp; Video Engine" width="100%"/>
+---
+hide:
+  - navigation
+  - toc
+title: Home
+---
+
+<div class="ay-hero">
+<div class="ay-hero-grid">
+<div>
+<div class="ay-badge">v0.7.0 · Pure Python + Kurigram Layer 234 + PyAV</div>
+<h1 class="ay-hero-title">Stream Telegram Voice &amp; Video at <span class="ay-gradient-text">Warp Speed</span></h1>
+<p class="ay-hero-sub">
+A full-stack Telegram Group &amp; Channel Voice/Video engine built with <strong>PyAV</strong>, <strong>aiortc 1-RTT ICE</strong>, <strong>NumPy Live DSP</strong>, and native <strong>YouTube (<code>yt_fast</code>) + JioSaavn</strong> extraction — without fragile C++ glue code.
+</p>
+<div class="ay-hero-actions">
+<a class="md-button md-button--primary" href="getting-started/installation/">Get Started &rarr;</a>
+<a class="md-button" href="api/client/">API Reference</a>
+<a class="md-button" href="guides/migration-from-pytgcalls/">Migrate from py-tgcalls</a>
+</div>
+<div class="ay-hero-install">
+<span class="ay-prompt">$</span>
+<span class="ay-cmd">pip install -U "aytgcalls[all]"</span>
+</div>
+</div>
+<div class="ay-hero-code" markdown="1">
+<div class="ay-hero-dots">
+<span class="ay-dot ay-dot--red"></span>
+<span class="ay-dot ay-dot--amber"></span>
+<span class="ay-dot ay-dot--green"></span>
+<span style="margin-left: 0.4rem;">bot.py — 15 lines to production</span>
 </div>
 
-# Welcome to aytgcalls
-
-**`aytgcalls`** is an ultra-fast, pure-Python Telegram Group & Channel Voice/Video streaming engine powered by **Kurigram (MTProto Layer 234)**, **aiortc / aioice WebRTC (1-RTT ICE + cached DTLS-SRTP)**, **in-process PyAV**, **NumPy live DSP**, and native **YouTube (`yt_fast` / `aytube`) + JioSaavn (`SaavnAPI`)** extraction.
-
-Unlike thin C++ wrapper bindings that only give you a raw frame pipe, `aytgcalls` ships the **entire streaming stack** out of the box — queues, seeking, 8D/Bass Boost filters, synced 1080p video, cover-art PNG/JPG streaming, channel live streams, and sub-second track playback.
-
----
-
-## Quick Install
-
-```bash
-pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
-pip install -U "aytgcalls[all]"
-```
-
-!!! warning "Kurigram vs Pyrogram"
-    `aytgcalls` depends on **`kurigram`** (which imports as `pyrogram` using Layer 234 TL schemas). Never install vanilla `pyrogram` or `pyrofork` in the same virtual environment.
-
----
-
-## Your First Voice Bot in 20 Lines
-
 ```python
-import asyncio
-from aytgcalls import AyClient, AyCreds, AudioFilter, VideoQuality, install_fast_loop
+from aytgcalls import AyClient, AyCreds, AudioFilter, VideoQuality
 
-async def main() -> None:
-    install_fast_loop()  # activates uvloop on Linux/macOS
-    app = AyClient(AyCreds.from_env())  # reads API_ID, API_HASH, STRING_SESSION
-    await app.start()
+app = AyClient(AyCreds.from_env())
+await app.start()
 
-    # Local audio, YouTube search, or JioSaavn — auto-joins & auto-queues
-    await app.play(-1001234567890, "song.mp3")
-    await app.play(-1001234567890, "yt:Alone Alan Walker")
-    await app.play(-1001234567890, "saavn:Kesariya")
+# Local audio, YouTube search, JioSaavn, or HTTP URLs
+await app.play(-1001234567890, "yt:Kesariya")
+await app.play_video(-1001234567890, "cover.jpg", quality=VideoQuality.HD_720p)
 
-    # Synced Video or Cover Art (PNG/JPG)
-    await app.play_video(-1001234567890, "cover.jpg", quality=VideoQuality.HD_720p)
-
-    # Real-time NumPy DSP + queue controls (zero restarts)
-    await app.set_filter(-1001234567890, AudioFilter.BASS_BOOST)
-    await app.seek(-1001234567890, 45)
-    await app.skip(-1001234567890)
-    await app.end(-1001234567890)
-
-asyncio.run(main())
+# Live NumPy DSP, seeking & queue control — zero restarts
+await app.set_filter(-1001234567890, AudioFilter.BASS_BOOST)
+await app.seek(-1001234567890, 45)
+await app.skip(-1001234567890)
 ```
 
+</div>
+</div>
+</div>
+
+<div class="ay-kpi-grid">
+  <div class="ay-kpi">
+    <div class="ay-kpi-value">15.4x Faster</div>
+    <div class="ay-kpi-label">Module Import</div>
+    <div class="ay-kpi-sub">116.20 ms vs 1,790.81 ms (py-tgcalls)</div>
+  </div>
+  <div class="ay-kpi">
+    <div class="ay-kpi-value">6.25x Faster</div>
+    <div class="ay-kpi-label">YouTube Search + Play</div>
+    <div class="ay-kpi-sub">806.85 ms via yt_fast vs 5,040.76 ms</div>
+  </div>
+  <div class="ay-kpi">
+    <div class="ay-kpi-value">96.4x Faster</div>
+    <div class="ay-kpi-label">Mid-Call Track Switch</div>
+    <div class="ay-kpi-sub">1.02 ms instant buffer switch vs 98.34 ms</div>
+  </div>
+  <div class="ay-kpi">
+    <div class="ay-kpi-value">2.23 ms</div>
+    <div class="ay-kpi-label">First Decoded Audio</div>
+    <div class="ay-kpi-sub">In-process PyAV + 20 ms PcmRingBuffer</div>
+  </div>
+</div>
+
 ---
 
-## Choose Your API Style
+## :material-star-four-points: Everything Included Out of the Box
 
-`aytgcalls` offers three clean layers — pick whichever fits your bot architecture:
+<div class="grid cards" markdown>
 
-| Class | Alias | Best For |
-|---|---|---|
-| [`AyClient`](api/client.md) | — | **New bots:** manages your Kurigram session, factory, playback, channels & cleanup in one object. |
-| [`GroupCallFactory`](api/factory.md) | `AyFac` | **Existing Pyrogram/Kurigram bots:** attach voice calls to your existing `Client` with multi-chat concurrency. |
-| [`GroupCall`](api/group-call.md) | `AyCall` | **Low-level control:** per-chat lifecycle, custom event decorators (`@on_stream_end`, `@on_disconnect`, `@on_participant_update`). |
+-   :material-lightning-bolt:{ .lg .middle } **In-Process PyAV & 1-RTT ICE**
+
+    ---
+
+    Decodes local audio in **`~2.2 ms`** without spawning FFmpeg, pre-warms DTLS certificates at startup, and finishes STUN nomination in 1 RTT.
+
+    [:octicons-arrow-right-24: Architecture & Benchmarks](why-aytgcalls.md)
+
+-   :material-waveform:{ .lg .middle } **7 Live NumPy DSP Filters**
+
+    ---
+
+    Switch `BASS_BOOST`, `EIGHT_D`, `NIGHTCORE`, `KARAOKE`, `SOFT`, `TREBLE_BOOST`, and `0–200%` `volume()` in real time with zero restarts.
+
+    [:octicons-arrow-right-24: DSP Filters & Queue](guides/dsp-and-queue.md)
+
+-   :material-youtube:{ .lg .middle } **Native `yt_fast` + `SaavnAPI`**
+
+    ---
+
+    Resolves `yt:...` via Innertube `TVHTML5` + persistent Node solver (`~199 ms` URL) and `saavn:...` at 320 kbps (`~100 ms`), plus `aytube` fallback.
+
+    [:octicons-arrow-right-24: Audio Streaming Guide](guides/audio-streaming.md)
+
+-   :material-video-high-definition:{ .lg .middle } **Synced Video & Cover Art**
+
+    ---
+
+    Stream MP4/H.264 up to `FHD_1080p` / `SOURCE` with dynamic SFU payload negotiation, or turn static `PNG`/`JPG`/`WebP` art into a live video track.
+
+    [:octicons-arrow-right-24: Video & Cover Art](guides/video-and-cover-art.md)
+
+-   :material-broadcast:{ .lg .middle } **Channel Streams & Layer 234**
+
+    ---
+
+    Join as a broadcast channel (`join_as="channel"`), handle `/chplay` (`linked=True`), auto-start calls, raise hand, send messages, record, & manage participants.
+
+    [:octicons-arrow-right-24: Channels & Moderation](guides/channels-and-moderation.md)
+
+-   :material-playlist-music:{ .lg .middle } **Bot + Assistant Ready**
+
+    ---
+
+    Ships full queue controls (`skip`, `previous`, `shuffle`, `loop`, `seek`) plus automatic bot-assisted chat invites and join-request approval.
+
+    [:octicons-arrow-right-24: Bot + Assistant Pattern](guides/bot-plus-assistant.md)
+
+</div>
 
 ---
 
-## Live Performance Snapshot (`aytgcalls` vs `py-tgcalls 3.0.1`)
+## :material-code-braces: Pick Your API Style (Familiar to `py-tgcalls` Devs)
 
-Measured live on a real Telegram Supergroup Voice Chat (`py-tgcalls v3.0.1` + `ntgcalls v3.0.7`, `Linux 7.0`, `Python 3.12.3`):
+=== "AyClient (All-in-One)"
 
-| Operation | `aytgcalls` | `py-tgcalls 3.0.1` | Advantage |
-|---|---:|---:|---|
-| Module `import` | **`116.20 ms`** | `1,790.81 ms` | **15.4x faster** |
-| Warm URL `join + play` | **`769.05 ms`** | `1,365.06 ms` | **1.78x faster** |
-| `saavn:Kesariya` join + play | **`799.55 ms`** | `1,077.98 ms` | **~278 ms faster** |
-| `yt:Kesariya` join + play | **`806.85 ms`** | `5,040.76 ms` *(with `yt-dlp`)* | **6.25x faster** |
-| Mid-call local switch | **`1.02 ms`** | `98.34 ms` | **96.4x faster** |
-| Mid-call YouTube switch | **`377.46 ms`** | `2,679.05 ms` *(with `yt-dlp`)* | **7.1x faster** |
-| `pause()` / `resume()` | **`0.049 ms` / `0.016 ms`** | `0.158 ms` / `0.057 ms` | **~3.2x – 3.6x faster** |
+    ```python
+    from aytgcalls import AyClient, AyCreds, install_fast_loop
 
-See full numbers & architecture details on **[Why `aytgcalls`?](why-aytgcalls.md)**.
+    install_fast_loop()
+    client = AyClient(AyCreds.from_env(), bot=bot_client)
+
+    await client.start()
+    await client.play(chat_id, "saavn:Kesariya")
+    await client.pause(chat_id)
+    await client.resume(chat_id)
+    await client.leave(chat_id)
+    ```
+
+=== "AyFac (Attach to Client)"
+
+    ```python
+    from pyrogram import Client
+    from aytgcalls import AyFac
+
+    user = Client("assistant", api_id=..., api_hash=..., session_string=...)
+    calls = AyFac(user, bot=bot_client)
+
+    await user.start()
+    await calls.play(chat_id, "yt:Alone Alan Walker")
+    await calls.set_volume(chat_id, 120)
+    await calls.leave(chat_id)
+    ```
+
+=== "AyCall (Events & Control)"
+
+    ```python
+    from aytgcalls import AyCall, DisconnectReason, StreamEndReason
+
+    call = AyCall(user, chat_id, bot=bot_client)
+
+    @call.on_stream_end
+    async def on_end(call_obj, source, reason: StreamEndReason):
+        print("Finished:", source.display_name, reason)
+
+    @call.on_disconnect
+    async def on_dc(call_obj, reason: DisconnectReason):
+        print("Disconnected:", reason)
+
+    await call.play("song.mp3")
+    ```
+
+=== "Coming from py-tgcalls?"
+
+    ```python
+    # py-tgcalls 3.x                          ->  aytgcalls
+    # call_py = PyTgCalls(app)                 ->  calls = AyFac(app)
+    # await call_py.start()                    ->  await app.start()
+    # await call_py.play(c, MediaStream(...))  ->  await calls.play(c, "song.mp3")
+    # await call_py.pause_stream(c)            ->  await calls.pause(c)
+    # await call_py.change_volume_call(c, 80)  ->  await calls.set_volume(c, 80)
+    # await call_py.leave_call(c)              ->  await calls.leave(c)
+    ```
+
+---
+
+## :material-chart-timeline-variant: Architecture & Benchmark Overview
+
+<div class="ay-visual-frame">
+  <img src="assets/comparison.svg" alt="aytgcalls vs py-tgcalls Feature & Benchmark Comparison"/>
+</div>
+
+!!! warning "Kurigram vs Pyrogram Namespace"
+    `aytgcalls` depends on **`kurigram`** (which imports as `pyrogram` using Layer 234 TL schemas). Uninstall vanilla `pyrogram` or `pyrofork` before installing `aytgcalls`:
+    ```bash
+    pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls && pip install -U "aytgcalls[all]"
+    ```
+
+---
+
+<div class="grid cards" markdown>
+
+-   :material-book-open-page-variant:{ .lg .middle } **Start Building**
+
+    Follow the [Installation](getting-started/installation.md) and [Session & Auth](getting-started/session-and-auth.md) guides to launch your first bot in minutes.
+
+-   :material-history:{ .lg .middle } **Full Release History (`0.1.0` – `0.7.0`)**
+
+    Browse every milestone from initial pure-Python WebRTC audio to PyAV, DSP, Channels, and `yt_fast` in the [Changelog](changelog.md).
+
+</div>
