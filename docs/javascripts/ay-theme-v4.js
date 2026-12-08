@@ -140,9 +140,9 @@
 
       // Vivid multi-ribbon animated audio waves across the hero background
       var waves = [
-        { y: 0.34, amp: 44, freq: 6.5, speed: 1.6, color: "rgba(56, 189, 248, 0.38)", width: 2.2 },
-        { y: 0.42, amp: 34, freq: 8.5, speed: -1.35, color: "rgba(129, 140, 248, 0.34)", width: 1.8 },
-        { y: 0.50, amp: 26, freq: 11.0, speed: 2.1, color: "rgba(244, 114, 182, 0.22)", width: 1.4 }
+        { y: 0.45, amp: 32, freq: 6.5, speed: 1.6, color: "rgba(56, 189, 248, 0.45)", width: 2.2 },
+        { y: 0.52, amp: 26, freq: 8.5, speed: -1.35, color: "rgba(129, 140, 248, 0.4)", width: 1.8 },
+        { y: 0.58, amp: 20, freq: 11.0, speed: 2.1, color: "rgba(244, 114, 182, 0.28)", width: 1.4 }
       ];
       waves.forEach(function (wv) {
         ctx.beginPath();

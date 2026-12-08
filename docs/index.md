@@ -29,6 +29,15 @@ title: Home
 <canvas id="ay-aurora-canvas"></canvas>
 
 <div class="ay-hero-inner">
+<div class="ay-orbit-tags">
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>Python 3.10+</span>
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>PyAV 2.2 ms</span>
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>NumPy DSP</span>
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>1-RTT ICE</span>
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>Layer 234</span>
+<span class="ay-tech-pill"><span class="ay-tech-dot"></span>yt_fast</span>
+</div>
+
 <div class="ay-vc-stage">
 <span class="ay-vc-live"><span class="ay-vc-live-dot"></span><span data-ay-status>48 kHz Stereo Opus · Live PCM</span></span>
 <div class="ay-mini-actions">
