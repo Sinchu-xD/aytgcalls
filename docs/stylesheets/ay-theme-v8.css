@@ -191,6 +191,36 @@ body.ay-is-home .md-content__inner::before {
 }
 
 /* Scroll-triggered entrance for ALL headings, paragraphs, code, tables, lists, cards */
+.ay-stream-caret {
+  display: inline-block;
+  width: 2.5px;
+  height: 1.08em;
+  background: #22D3EE;
+  box-shadow: 0 0 10px #22D3EE, 0 0 18px #38BDF8;
+  vertical-align: text-bottom;
+  margin-left: 2px;
+  border-radius: 2px;
+  animation: ayCaretBlink 0.65s step-end infinite;
+}
+
+@keyframes ayCaretBlink {
+  50% { opacity: 0.15; }
+}
+
+.ay-stream-word {
+  display: inline-block;
+  opacity: 0;
+  transform: translateY(5px);
+  animation: ayWordPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes ayWordPop {
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .ay-anim-item {
   opacity: 0;
   transform: translateY(18px) scale(0.99);

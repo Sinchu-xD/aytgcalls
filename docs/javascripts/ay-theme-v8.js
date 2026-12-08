@@ -58,6 +58,7 @@
   };
 
   var splashPlayedOnBoot = false;
+  var activeVscStreamToken = 0;
 
   function runSplashIntro(force) {
     var splash = document.getElementById("ay-splash");
@@ -135,7 +136,6 @@
       t += 0.022;
       ctx.clearRect(0, 0, w, h);
 
-      // Multi-layer vivid animated Aurora ribbons visible behind ALL pages
       var waves = [
         { y: 0.25, amp: 34, freq: 5.5, speed: 1.35, color: "rgba(56, 189, 248, 0.36)", width: 2.0 },
         { y: 0.50, amp: 42, freq: 6.8, speed: -1.15, color: "rgba(129, 140, 248, 0.34)", width: 2.2 },
@@ -156,7 +156,6 @@
         ctx.stroke();
       });
 
-      // Glowing neural constellation across full viewport
       for (var i = 0; i < nodes.length; i++) {
         var a = nodes[i];
         a.x += a.vx;
@@ -191,13 +190,197 @@
     tick();
   }
 
-  /* Animate every heading, text block, code block, list, table & card across ALL pages */
-  function initScrollAnimatedBlocks() {
+  /* =========================================================
+     SYNTAX-PRESERVING WORD/TOKEN STREAM TYPEWRITER ON ANY CODE BLOCK
+     ========================================================= */
+  function collectTextNodes(container) {
+    var nodes = [];
+    var walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT, null);
+    var cur;
+    while ((cur = walker.nextNode())) {
+      if (cur.nodeValue) {
+        nodes.push({ node: cur, full: cur.nodeValue, pos: 0 });
+      }
+    }
+    return nodes;
+  }
+
+  function tokenizeChunkLength(str, pos) {
+    // Advance cleanly word-by-word or punctuation boundary so it looks like live AI streaming
+    if (pos >= str.length) return 0;
+    var slice = str.slice(pos);
+    var m = slice.match(/^(\s+|\w+|[.,:=()[\]{}"'/#<>+-]+)/);
+    return m ? m[0].length : 1;
+  }
+
+  function streamCodeContainer(codeEl, onDone) {
+    if (!codeEl || codeEl.dataset.ayStreaming === "done") return;
+    if (codeEl.dataset.ayStreaming === "running") return;
+
+    var nodes = collectTextNodes(codeEl);
+    if (!nodes.length) {
+      codeEl.dataset.ayStreaming = "done";
+      return;
+    }
+
+    var totalChars = 0;
+    nodes.forEach(function (n) { totalChars += n.full.length; });
+    if (totalChars === 0) return;
+
+    // Preserve clipboard text on Material copy button so copy ALWAYS returns full snippet!
+    var highlightWrap = codeEl.closest(".highlight");
+    if (highlightWrap) {
+      var copyBtn = highlightWrap.querySelector("button.md-clipboard");
+      if (copyBtn && !copyBtn.getAttribute("data-clipboard-text")) {
+        copyBtn.setAttribute("data-clipboard-text", codeEl.textContent || "");
+      }
+    }
+
+    codeEl.dataset.ayStreaming = "running";
+    nodes.forEach(function (n) { n.node.nodeValue = ""; });
+
+    var caret = document.createElement("span");
+    caret.className = "ay-stream-caret";
+    codeEl.appendChild(caret);
+
+    var idx = 0;
+    // Scale pace so short blocks feel tactile & long blocks stay snappy (~0.7s - 1.8s total)
+    var wordsPerFrame = totalChars > 900 ? 4 : totalChars > 350 ? 2 : 1;
+    var frameSkip = totalChars > 300 ? 1 : 2;
+    var tickCount = 0;
+
+    function finishAll() {
+      nodes.forEach(function (n) { n.node.nodeValue = n.full; });
+      if (caret.parentNode) caret.parentNode.removeChild(caret);
+      codeEl.dataset.ayStreaming = "done";
+      if (onDone) onDone();
+    }
+
+    // Clicking code block skips right to complete text
+    codeEl.addEventListener("click", finishAll, { once: true });
+
+    function step() {
+      if (!document.body.contains(codeEl) || codeEl.dataset.ayStreaming === "done") return;
+      tickCount += 1;
+      if (tickCount % frameSkip === 0) {
+        for (var w = 0; w < wordsPerFrame && idx < nodes.length; w++) {
+          var item = nodes[idx];
+          var adv = tokenizeChunkLength(item.full, item.pos);
+          item.pos += Math.max(1, adv);
+          item.node.nodeValue = item.full.slice(0, item.pos);
+
+          if (item.node.parentNode) {
+            item.node.parentNode.insertBefore(caret, item.node.nextSibling);
+          }
+
+          if (item.pos >= item.full.length) {
+            idx += 1;
+          }
+        }
+      }
+      if (idx >= nodes.length) {
+        finishAll();
+        return;
+      }
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* Word-by-word gentle text streaming on descriptions & headings */
+  function streamWordsInElement(el, delayBaseMs) {
+    if (!el || el.dataset.ayWordDone === "1") return;
+    el.dataset.ayWordDone = "1";
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+    var textNodes = [];
+    var cur;
+    while ((cur = walker.nextNode())) {
+      if (cur.nodeValue && cur.nodeValue.trim().length > 0) textNodes.push(cur);
+    }
+    var wordIndex = 0;
+    textNodes.forEach(function (tn) {
+      var parts = tn.nodeValue.split(/(\s+)/);
+      var frag = document.createDocumentFragment();
+      parts.forEach(function (part) {
+        if (!part) return;
+        if (/^\s+$/.test(part)) {
+          frag.appendChild(document.createTextNode(part));
+        } else {
+          var sp = document.createElement("span");
+          sp.className = "ay-stream-word";
+          sp.style.animationDelay = (delayBaseMs + Math.min(750, wordIndex * 22)) + "ms";
+          sp.textContent = part;
+          frag.appendChild(sp);
+          wordIndex += 1;
+        }
+      });
+      tn.parentNode.replaceChild(frag, tn);
+    });
+  }
+
+  function initStreamingCodeAndText() {
     var root = document.querySelector(".md-content__inner");
     if (!root) return;
 
+    // 1. Word-stream headings & subhero descriptions
+    root.querySelectorAll(".ay-subhero-desc, .ay-hero-lead, .md-typeset > p:first-of-type").forEach(function (el) {
+      streamWordsInElement(el, 40);
+    });
+
+    // 2. Stream-type every code block as it becomes visible (plus tab switches!)
+    var codeBlocks = root.querySelectorAll(".highlight td.code code, .highlight > pre > code, pre > code");
+    var seen = new Set();
+    var uniqueCodes = [];
+    codeBlocks.forEach(function (el) {
+      if (el.closest(".ay-cosmic-hero") || el.closest("#ay-splash") || el.closest(".linenos")) return;
+      if (!seen.has(el)) {
+        seen.add(el);
+        uniqueCodes.push(el);
+      }
+    });
+
+    function triggerIfVisible(codeEl) {
+      if (codeEl.dataset.ayStreaming) return;
+      var style = window.getComputedStyle(codeEl);
+      if (style.display === "none" || codeEl.offsetParent === null) return;
+      var rect = codeEl.getBoundingClientRect();
+      if (rect.height > 0 && rect.top < window.innerHeight * 0.98) {
+        streamCodeContainer(codeEl);
+      }
+    }
+
+    if ("IntersectionObserver" in window) {
+      var ioCode = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting && entry.target.offsetParent !== null) {
+            streamCodeContainer(entry.target);
+            ioCode.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.05 });
+
+      uniqueCodes.forEach(function (c) {
+        ioCode.observe(c);
+        triggerIfVisible(c);
+      });
+    } else {
+      uniqueCodes.forEach(function (c) { streamCodeContainer(c); });
+    }
+
+    // Trigger streaming immediately whenever user switches a Material tab!
+    root.querySelectorAll(".tabbed-labels label, .tabbed-set > input").forEach(function (tabEl) {
+      if (tabEl.dataset.ayTabBound === "1") return;
+      tabEl.dataset.ayTabBound = "1";
+      tabEl.addEventListener("click", function () {
+        setTimeout(function () {
+          uniqueCodes.forEach(triggerIfVisible);
+        }, 40);
+      });
+    });
+
+    // 3. Staggered reveal on cards, tables, headings, lists, admonitions
     var targets = root.querySelectorAll(
-      ".ay-subhero, h1, h2, h3, p, ul, ol, pre, .highlight, table, .admonition, .tabbed-set, .grid.cards > ul > li, .ay-kpi, .ay-bench-card, .ay-dsp-panel"
+      ".ay-subhero, h1, h2, h3, p, ul, ol, .highlight, table:not(.highlighttable), .admonition, .tabbed-set, .grid.cards > ul > li, .ay-kpi, .ay-bench-card, .ay-dsp-panel"
     );
 
     var immediateIndex = 0;
@@ -210,18 +393,15 @@
       el.classList.add("ay-anim-item");
       var rect = el.getBoundingClientRect();
       if (rect.top < window.innerHeight * 0.96) {
-        var delay = Math.min(480, immediateIndex * 45);
+        el.style.setProperty("--ay-delay", Math.min(440, immediateIndex * 40) + "ms");
         immediateIndex += 1;
-        el.style.setProperty("--ay-delay", delay + "ms");
         revealQueue.push(el);
       }
     });
 
     requestAnimationFrame(function () {
       requestAnimationFrame(function () {
-        revealQueue.forEach(function (el) {
-          el.classList.add("ay-in");
-        });
+        revealQueue.forEach(function (el) { el.classList.add("ay-in"); });
       });
     });
 
@@ -230,13 +410,13 @@
         var stagger = 0;
         entries.forEach(function (entry) {
           if (entry.isIntersecting) {
-            entry.target.style.setProperty("--ay-delay", Math.min(280, stagger * 40) + "ms");
+            entry.target.style.setProperty("--ay-delay", Math.min(260, stagger * 35) + "ms");
             entry.target.classList.add("ay-in");
             stagger += 1;
             io.unobserve(entry.target);
           }
         });
-      }, { threshold: 0.05, rootMargin: "0px 0px -24px 0px" });
+      }, { threshold: 0.04, rootMargin: "0px 0px -20px 0px" });
 
       targets.forEach(function (el) {
         if (el.classList.contains("ay-anim-item") && !el.classList.contains("ay-in")) {
@@ -247,13 +427,12 @@
       targets.forEach(function (el) { el.classList.add("ay-in"); });
     }
 
-    // Safety net: ensure nothing stays hidden after 1.5s
     setTimeout(function () {
       root.querySelectorAll(".ay-anim-item:not(.ay-in)").forEach(function (el) {
         var rect = el.getBoundingClientRect();
         if (rect.top < window.innerHeight * 1.2) el.classList.add("ay-in");
       });
-    }, 1100);
+    }, 1000);
   }
 
   function initReadingBar() {
@@ -412,29 +591,64 @@
       var termOut = vscode.querySelector("[data-ay-vsc-term]");
       var files = vscode.querySelectorAll("[data-ay-vsc-file]");
 
-      function loadFile(name) {
+      function streamVscFile(name) {
         var item = FILE_SNIPPETS[name];
-        if (!item) return;
+        if (!item || !codeTarget) return;
+        activeVscStreamToken += 1;
+        var myToken = activeVscStreamToken;
+
         files.forEach(function (el) {
           el.classList.toggle("is-active", el.getAttribute("data-ay-vsc-file") === name);
         });
         if (tabTitle) tabTitle.textContent = name;
-        if (termOut) termOut.textContent = item.terminal;
-        if (codeTarget) {
-          codeTarget.innerHTML = item.lines
-            .map(function (line, i) {
-              return '<div class="ay-vsc-line" style="animation-delay:' + (i * 28) + 'ms"><span class="ay-ln">' + (i + 1) + '</span><span>' + (line || "&nbsp;") + "</span></div>";
-            })
-            .join("");
+        if (termOut) termOut.textContent = "Streaming " + name + "...";
+
+        codeTarget.innerHTML = item.lines
+          .map(function (line, i) {
+            return '<div class="ay-vsc-line"><span class="ay-ln">' + (i + 1) + '</span><span class="ay-vsc-ln-code">' + (line || "") + "</span></div>";
+          })
+          .join("");
+
+        var codeSpans = codeTarget.querySelectorAll(".ay-vsc-ln-code");
+        var allNodes = [];
+        codeSpans.forEach(function (sp) {
+          collectTextNodes(sp).forEach(function (tn) {
+            allNodes.push(tn);
+          });
+        });
+        allNodes.forEach(function (tn) { tn.node.nodeValue = ""; });
+
+        var caret = document.createElement("span");
+        caret.className = "ay-stream-caret";
+        if (codeSpans[0]) codeSpans[0].appendChild(caret);
+
+        var nIdx = 0;
+        function vscStep() {
+          if (myToken !== activeVscStreamToken || !document.body.contains(codeTarget)) return;
+          for (var w = 0; w < 2 && nIdx < allNodes.length; w++) {
+            var tn = allNodes[nIdx];
+            var adv = tokenizeChunkLength(tn.full, tn.pos);
+            tn.pos += Math.max(1, adv);
+            tn.node.nodeValue = tn.full.slice(0, tn.pos);
+            if (tn.node.parentNode) tn.node.parentNode.insertBefore(caret, tn.node.nextSibling);
+            if (tn.pos >= tn.full.length) nIdx += 1;
+          }
+          if (nIdx >= allNodes.length) {
+            if (caret.parentNode) caret.parentNode.removeChild(caret);
+            if (termOut) termOut.textContent = item.terminal;
+            return;
+          }
+          requestAnimationFrame(vscStep);
         }
+        requestAnimationFrame(vscStep);
       }
 
       files.forEach(function (btn) {
         btn.addEventListener("click", function () {
-          loadFile(btn.getAttribute("data-ay-vsc-file"));
+          streamVscFile(btn.getAttribute("data-ay-vsc-file"));
         });
       });
-      loadFile("bot.py");
+      streamVscFile("bot.py");
     }
   }
 
@@ -463,7 +677,7 @@
     initReadingBar();
     initHomeWidgets();
     bindCopyButtons();
-    initScrollAnimatedBlocks();
+    initStreamingCodeAndText();
   }
 
   if (document.readyState === "loading") {
