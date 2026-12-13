@@ -59,10 +59,9 @@ Zero CMake/compiler pain. Prebuilt <code>PyAV</code>, <code>NumPy</code>, and <c
 
 ## <span class="ay-step-badge">2</span> Python Package Installation
 
-Recommended clean install (removes conflicting Pyrogram forks automatically):
+For a fresh virtual environment with Kurigram and the media extras:
 
 ```bash title="install.sh" linenums="1"
-pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
 pip install -U "aytgcalls[all]"
 ```
 
@@ -70,11 +69,20 @@ pip install -U "aytgcalls[all]"
 
 | Command | Includes |
 |---|---|
-| `pip install aytgcalls` | Core engine (`kurigram`, `aiortc`, `av`, `aiohttp`, `numpy`) |
+| `pip install aytgcalls` | Core engine with `aiortc`, `av`, `aiohttp` and `numpy` |
+| `pip install "aytgcalls[kurigram]"` | Kurigram user client for `AyClient(AyCreds.from_env())` |
+| `pip install "aytgcalls[pyrofork]"` | Pyrofork user client under the `pyrogram` import |
+| `pip install "aytgcalls[hydrogram]"` | Hydrogram user client |
+| `pip install "aytgcalls[telethon]"` | Telethon 1.x user client |
+| `pip install "aytgcalls[ptb]"` | python-telegram-bot helper for an MTProto user client |
 | `pip install "aytgcalls[fast]"` | Adds `tgcrypto` AES acceleration + `uvloop` (Linux/macOS) |
 | `pip install "aytgcalls[aytube]"` | Adds `aytube` + `yt-dlp-ejs` for fast native YouTube streaming |
 | `pip install "aytgcalls[saavn]"` | Adds `SaavnAPI` for `saavn:` 320 kbps JioSaavn search & streams |
-| `pip install "aytgcalls[all]"` | Installs all of the above + `YouTubeMusic` fallback |
+| `pip install "aytgcalls[all]"` | Kurigram, Hydrogram, Telethon, PTB and the media extras |
+
+Kurigram, Pyrofork and Pyrogram install the same `pyrogram` module. Select one per environment. Hydrogram, Telethon and PTB can be installed alongside any of them.
+
+For deployments that require fixes for CVE-2026-114605 and CVE-2026-128089, use Python 3.11 or newer. AyCalls installs dnspython 2.9.2 or newer on these runtimes. Python 3.10 resolves dnspython 2.8.0, which the advisory scan flags. [dnspython 2.9.2 requirements](https://pypi.org/project/dnspython/2.9.2/) · [CVE-2026-114605](https://osv.dev/vulnerability/CVE-2026-114605) · [CVE-2026-128089](https://osv.dev/vulnerability/CVE-2026-128089)
 
 ---
 

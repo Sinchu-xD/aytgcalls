@@ -37,6 +37,7 @@ await call.play("song.mp3")
 - `call.duration` -> `float | None`
 - `call.volume` -> `float`
 - `call.audio_filter` -> `AudioFilter`
+- `call.is_reconnecting` -> `bool`
 - `call.is_playing_video` -> `bool`
 - `call.ping_ms` -> `float | None`
 - `call.now_playing` -> `TrackInfo`
@@ -45,6 +46,8 @@ await call.play("song.mp3")
 - `@call.on_stream_end`: callback `(call, source: AudioSource, reason: StreamEndReason)`
 - `@call.on_disconnect`: callback `(call, reason: DisconnectReason)`
 - `@call.on_participant_update`: callback `(call, event: CallUpdateEvent)`
+
+When a transport drops, a factory-managed call keeps its chat entry and playback queue during reconnect. The disconnect callback reports the drop, and `call.is_reconnecting` indicates whether the call is retrying. Leaving cancels any pending retry. If reconnect attempts end unsuccessfully, the call releases its resources and the factory removes it.
 
 ### Async Controls
 - `await call.join(chat_id=None, *, join_as=None, invite_hash=None, auto_start=None, start_scheduled=None, title=None)`

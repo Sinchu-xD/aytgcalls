@@ -1,0 +1,43 @@
+name: Tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  clients:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {python: '3.10', stack: kurigram, full: true}
+          - {python: '3.11', stack: kurigram, full: true}
+          - {python: '3.12', stack: kurigram, full: true}
+          - {python: '3.12', stack: pyrofork, full: true}
+          - {python: '3.12', stack: hydrogram, full: false}
+          - {python: '3.12', stack: telethon, full: false}
+          - {python: '3.12', stack: pyrogram, full: false}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install media tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install ".[dev,ptb,${{ matrix.stack }}]"
+      - name: Run framework tests
+        run: python -m pytest -ra examples/tests/test_client_compatibility.py
+      - name: Run engine and regression tests
+        if: matrix.full
+        run: |
+          python -m pip install ".[aytube,saavn,hydrogram,telethon]"
+          python -m pytest -ra examples/tests audit/test_audit_findings.py
+      - name: Run static checks
+        if: matrix.stack == 'kurigram' && matrix.python == '3.12'
+        run: |
+          python -m ruff check aytgcalls examples audit
+          python -m mypy aytgcalls

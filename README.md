@@ -23,7 +23,6 @@
 ### Quick Start
 
 ```bash
-pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
 pip install -U "aytgcalls[all]"
 ```
 
@@ -58,6 +57,21 @@ await client.end(-1001234567890)
   <img src="assets/presets.svg" alt="Video Presets, Live NumPy DSP &amp; Channels Showcase" width="100%"/>
 </div>
 
+### Client compatibility
+
+| Client | Install extra | Role |
+|---|---|---|
+| Kurigram | `aytgcalls[kurigram]` | MTProto user assistant, including `AyClient(AyCreds.from_env())` |
+| Pyrofork | `aytgcalls[pyrofork]` | MTProto user assistant imported from `pyrogram` |
+| Pyrogram | `aytgcalls[pyrogram]` | MTProto user assistant for the RPCs in its TL schema |
+| Hydrogram | `aytgcalls[hydrogram]` | MTProto user assistant imported from `hydrogram` |
+| Telethon 1.x | `aytgcalls[telethon]` | MTProto user assistant using its own session format |
+| python-telegram-bot | `aytgcalls[ptb]` | Bot helper for commands, invites, linked chats and uploaded media |
+
+Use one of Kurigram, Pyrofork or Pyrogram in each environment because all three install the `pyrogram` module. The `all` extra selects Kurigram and includes Hydrogram, Telethon, PTB and the media extras. To use Pyrofork with those libraries, install `aytgcalls[pyrofork,hydrogram,telethon,ptb,fast,aytube,saavn]`.
+
+Pass an initialized or authorized MTProto user client to `AyClient(user_client)` or `AyFac(user_client)`. With PTB, pass `bot=application` or `bot=application.bot` alongside the user client. The assistant account joins the voice chat. PTB handles Bot API operations. Live call messages and related chat settings require a Telegram TL schema with those RPCs. [PTB setup](docs/guides/bot-plus-assistant.md#python-telegram-bot)
+
 <a id="benchmarks"></a>
 
 ### Live Benchmarks (`aytgcalls` vs `py-tgcalls 3.0.1`)
@@ -81,7 +95,9 @@ await client.end(-1001234567890)
 </div>
 
 <details>
-<summary><strong>Reproduce Benchmarks Locally</strong></summary>
+<summary><strong>Run the matched local media benchmark</strong></summary>
+
+This benchmark measures decoded media readiness. The historical live timings above require a Telegram test session in a running call.
 
 ```bash
 python examples/scripts/benchmark_vs_pytgcalls.py \
@@ -176,7 +192,7 @@ config = AyConfig(
 - **Styles:** `AyClient` (all-in-one), `AyFac` (bring your own `pyrogram.Client`), `AyCall` (`@call.on_stream_end`, `@call.on_disconnect`).
 - **Env:** `API_ID`, `API_HASH`, `STRING_SESSION`, `BOT_TOKEN`, `AYTGCALLS_DEBUG=1`.
 - **System deps:** `sudo apt install -y ffmpeg libopus0`.
-- **VPS live check:** `TEST_CHAT_ID=-100... python examples/scripts/live_check.py`.
+- **VPS live check:** With `API_ID`, `API_HASH`, `STRING_SESSION` and `TEST_CHAT_ID` configured, run `./run_live_test.sh --require-live`. The strict check exits with code 2 when credentials are missing.
 
 </details>
 

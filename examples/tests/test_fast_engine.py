@@ -115,7 +115,7 @@ async def test_player_records_first_audio_ms_and_fallback(tone_wav: Path) -> Non
     track = PcmStreamTrack()
     player = Player(track, config=CallConfig(buffer_ms=200, prefetch_ms=40))
     await player.play(str(tone_wav))
-    await player._buffer._primed.wait()  # noqa: SLF001
+    assert await player._buffer.wait_primed(timeout=5)  # noqa: SLF001
     assert isinstance(player._process, PyAVDecoder)  # noqa: SLF001
     assert track.stats.first_audio_ms is not None
     assert track.stats.first_audio_ms >= 0.0
@@ -128,7 +128,7 @@ async def test_player_records_first_audio_ms_and_fallback(tone_wav: Path) -> Non
         config=CallConfig(buffer_ms=200, prefetch_ms=40, in_process_decoder=False),
     )
     await player2.play(str(tone_wav))
-    await player2._buffer._primed.wait()  # noqa: SLF001
+    assert await player2._buffer.wait_primed(timeout=5)  # noqa: SLF001
     from aytgcalls.media.ffmpeg import FFmpegProcess
 
     assert isinstance(player2._process, FFmpegProcess)  # noqa: SLF001
@@ -351,8 +351,6 @@ async def test_channel_discovery_auto_start_and_layer234_signaling() -> None:
 
 
 async def test_player_resolves_saavn_and_yt_error_clarity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    import aytgcalls.player.player as player_mod
-
     async def fake_saavn(source: str, *, cache_ttl: float | None = None) -> AudioSource:
         return AudioSource(
             uri="https://cdn.example/kesariya.mp3",
@@ -360,11 +358,13 @@ async def test_player_resolves_saavn_and_yt_error_clarity(monkeypatch: pytest.Mo
             title="Kesariya",
         )
 
-    async def fake_yt_fail(query: str, *, cache_ttl: float | None = None) -> None:
+    async def fake_yt_fail(*args: object, **kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn)
-    monkeypatch.setattr(player_mod, "search_aytube", fake_yt_fail)
+    from aytgcalls.media import extractors
+
+    monkeypatch.setattr(extractors, "resolve_saavn", fake_saavn)
+    monkeypatch.setattr(extractors.YouTubeExtractor, "_resolve_backend", fake_yt_fail)
 
     player = Player(PcmStreamTrack(), config=CallConfig(buffer_ms=200, prefetch_ms=40))
     resolved = await player._resolve_source("saavn:Kesariya")  # noqa: SLF001
@@ -409,7 +409,7 @@ async def test_resolve_linked_chat_and_factory_linked(monkeypatch: pytest.Monkey
             )
 
     resolved_id = await resolve_linked_chat(FakeClient(222333444), -1001001)  # type: ignore[arg-type]
-    assert resolved_id == -100222333444
+    assert resolved_id == -1000222333444
 
     with pytest.raises(GroupCallNotFound, match="no linked channel"):
         await resolve_linked_chat(FakeClient(None), -1001001)  # type: ignore[arg-type]
@@ -428,7 +428,7 @@ async def test_resolve_linked_chat_and_factory_linked(monkeypatch: pytest.Monkey
     track, started = await fac.play(-1001001, "Kesariya", linked=True)
     assert started is True
     assert track.title == "A"
-    assert captured["chat_id"] == -100987654321
+    assert captured["chat_id"] == -1000987654321
     assert captured["auto_start"] is True
 
 
@@ -668,11 +668,13 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
     async def fake_saavn(source: str, *, cache_ttl: float | None = None) -> AudioSource:
         return AudioSource(uri="https://cdn.example/q.mp3", kind=SourceKind.URL, title="Q")
 
-    async def fake_yt_none(query: str, *, cache_ttl: float | None = None) -> None:
+    async def fake_yt_none(*args: object, **kwargs: object) -> None:
         return None
 
-    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn)
-    monkeypatch.setattr(player_mod, "search_aytube", fake_yt_none)
+    from aytgcalls.media import extractors
+
+    monkeypatch.setattr(extractors, "resolve_saavn", fake_saavn)
+    monkeypatch.setattr(extractors.YouTubeExtractor, "_resolve_backend", fake_yt_none)
     # _is_plain_song_query is triggered for queued track entries as well
     queued_src = AudioSource.from_any("Kesariya")
     assert queued_src.kind is SourceKind.FILE
@@ -707,7 +709,7 @@ async def test_audit_fixes_nalu_cache_sdp_stale_left_and_raw_pcm(
     async def fake_saavn_none(source: str, *, cache_ttl: float | None = None) -> None:
         return None
 
-    monkeypatch.setattr(player_mod, "resolve_saavn", fake_saavn_none)
+    monkeypatch.setattr(extractors, "resolve_saavn", fake_saavn_none)
     events: list[tuple[str, object]] = []
     q_track = PcmStreamTrack()
     q_player = Player(

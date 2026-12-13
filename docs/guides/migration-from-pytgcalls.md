@@ -6,10 +6,9 @@ Coming from `py-tgcalls` (`PyTgCalls`, `MediaStream`, `AudioQuality`, `VideoQual
 
 ## 1. Install Cleanly
 
-Because `aytgcalls` uses **Kurigram (MTProto Layer 234)** (which installs under the `pyrogram` import namespace), remove older Pyrogram / `tgcalls` packages first to avoid namespace conflicts:
+For the Kurigram setup below, use a fresh virtual environment. If your existing application uses Pyrofork, Hydrogram or Telethon, select that framework's extra and pass its user client to `AyClient`.
 
 ```bash
-pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls
 pip install -U "aytgcalls[all]"
 ```
 

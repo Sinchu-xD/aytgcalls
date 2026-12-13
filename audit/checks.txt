@@ -1,0 +1,177 @@
+AyCalls audit check output
+
+Full working-tree suite
+examples/tests/test_youtube.py:48: AssertionError
+============================= slowest 12 durations =============================
+19.38s call     examples/tests/test_youtube.py::test_search_aytube_resolution
+3.75s call     examples/tests/test_youtube.py::test_resolve_url
+2.34s call     examples/tests/test_auto.py::test_auto_leave_is_cancelled_by_a_new_request
+2.00s call     examples/tests/test_transport.py::test_ice_failure_is_reported_not_hidden
+1.34s call     examples/tests/test_integration.py::test_playback_controls_over_a_live_transport
+1.13s call     examples/tests/test_auto.py::test_auto_leave_can_be_disabled
+1.13s call     examples/tests/test_integration.py::test_join_play_and_leave_end_to_end
+0.93s call     examples/tests/test_auto.py::test_auto_leave_when_the_queue_runs_out
+0.93s call     examples/tests/test_integration.py::test_no_tasks_or_processes_leak_after_leave
+0.90s call     examples/tests/test_engine_upgrade.py::test_stall_watchdog_skips_hung_track_and_cleans_up
+0.63s call     examples/tests/test_loopback.py::test_transport_closes_cleanly_after_connect
+0.54s call     examples/tests/test_saavn.py::test_resolve_saavn_query
+=========================== short test summary info ============================
+FAILED examples/tests/test_youtube.py::test_search_aytube_resolution - assert...
+FAILED examples/tests/test_youtube.py::test_resolve_url - assert None is not ...
+======================== 2 failed, 306 passed in 45.27s ========================
+
+Committed baseline 302ec92
+0.93s call     examples/tests/test_integration.py::test_no_tasks_or_processes_leak_after_leave
+=========================== short test summary info ============================
+FAILED examples/tests/test_youtube.py::test_search_aytube_resolution - assert...
+FAILED examples/tests/test_youtube.py::test_resolve_url - assert None is not ...
+======================== 2 failed, 297 passed in 44.57s ========================
+
+Provider debug rerun
+========================= 2 failed, 5 passed in 22.42s =========================
+DEBUG    media.youtube:youtube.py:236 aytube failed to resolve 'https://www.youtube.com/watch?v=1-xGerv5FOk': Cannot play this video: Sign in to confirm you’re not a bot
+
+Targeted regression checks
+E           AssertionError: sent 0 frames and buffered 3 at 100 ms prefetch
+E           AssertionError: failed join left cached calls [-1001]
+E           AssertionError: join completed after play raised InvalidAudioSource
+E           AssertionError: second start replaced the call registry
+E           aytgcalls.exceptions.NotInGroup: -1001 resolves to InputPeerChannel; group voice chats & live streams only exist in groups, supergroups and channels.
+E           AssertionError: the only active call missed a connection update
+E           AssertionError: Expected mock to not have been awaited. Awaited 1 times.
+E           Failed: DID NOT RAISE ExtractorError
+E           AssertionError: [<GroupCall chat=-1001 connected=True state=idle>, AlreadyJoined('Already joined the voice chat in -1001')]
+FAILED ::test_short_audio_is_delivered_below_prefetch_threshold - AssertionEr...
+FAILED ::test_failed_joins_release_call_capacity - AssertionError: failed joi...
+FAILED ::test_source_error_does_not_leave_join_running - AssertionError: join...
+FAILED ::test_repeat_start_preserves_call_registry - AssertionError: second s...
+FAILED ::test_hydrogram_main_discovery_uses_hydrogram_types - aytgcalls.excep...
+FAILED ::test_telethon_routes_late_connection_updates - AssertionError: the o...
+FAILED ::test_auto_pause_counts_listeners_across_delta_updates - AssertionErr...
+FAILED ::test_extractor_fallback_config_applies_to_play - Failed: DID NOT RAI...
+FAILED ::test_read_into_failure_preserves_frame_and_capacity - assert 0 == 1
+FAILED ::test_simultaneous_requests_for_same_chat_share_join - AssertionError...
+============================== 10 failed in 3.12s ==============================
+
+Coverage run excluding two live YouTube lookups
+306 passed, 2 deselected in 21.93s
+Name                                    Stmts   Miss Branch BrPart  Cover
+-------------------------------------------------------------------------
+aytgcalls/__init__.py                      64     19     22      1    72%
+aytgcalls/adapters/__init__.py              5      0      0      0   100%
+aytgcalls/adapters/base.py                 61      0      0      0   100%
+aytgcalls/adapters/pyrogram_family.py     113     39     24      3    59%
+aytgcalls/adapters/registry.py             28      3     12      1    90%
+aytgcalls/adapters/telethon.py            260    211    102      0    14%
+aytgcalls/call/__init__.py                  4      0      0      0   100%
+aytgcalls/call/factory.py                 280     75     56      9    71%
+aytgcalls/call/group_call.py              684    200    176     36    69%
+aytgcalls/call/reconnect.py                76      3     14      3    93%
+aytgcalls/client.py                       260     74     48     12    71%
+aytgcalls/config.py                       135      9     42      9    90%
+aytgcalls/exceptions.py                    64      7     18      4    79%
+aytgcalls/logger.py                        49      1     20      2    96%
+aytgcalls/media/__init__.py                15      0      0      0   100%
+aytgcalls/media/av_decoder.py             197     20     82     18    86%
+aytgcalls/media/av_video.py               211     38     74     20    77%
+aytgcalls/media/buffer.py                 173      5     42      6    95%
+aytgcalls/media/cache.py                   43      2      8      1    94%
+aytgcalls/media/extractors.py             142     60     52      3    50%
+aytgcalls/media/ffmpeg.py                 165     19     44      5    88%
+aytgcalls/media/filters.py                107      4     32      5    94%
+aytgcalls/media/http.py                   101     13     24      4    86%
+aytgcalls/media/metadata.py                96      4     20      3    94%
+aytgcalls/media/opus.py                    72      8      6      1    88%
+aytgcalls/media/saavn.py                   61     18     16      7    68%
+aytgcalls/media/source.py                  64      5     24      3    91%
+aytgcalls/media/telegram.py               109     12     38      6    88%
+aytgcalls/media/video_ffmpeg.py           199    117     62      6    38%
+aytgcalls/media/volume.py                  55      4     24      2    92%
+aytgcalls/media/youtube.py                198    160     70      1    15%
+aytgcalls/media/yt_fast.py                402    340    142      2    12%
+aytgcalls/player/__init__.py                4      0      0      0   100%
+aytgcalls/player/player.py                722    118    264     57    79%
+aytgcalls/player/queue.py                 122      4     26      3    95%
+aytgcalls/player/state.py                  41      5     12      1    81%
+aytgcalls/telegram/__init__.py              5      0      0      0   100%
+aytgcalls/telegram/client.py               34     12      8      2    62%
+aytgcalls/telegram/discovery.py           304    110    124     33    59%
+aytgcalls/telegram/signaling.py           124     16     44     14    81%
+aytgcalls/telegram/updates.py              98      4     30      2    95%
+aytgcalls/transport/__init__.py             5      0      0      0   100%
+aytgcalls/transport/ice.py                 30      0      0      0   100%
+aytgcalls/transport/sdp.py                386     15    146     26    92%
+aytgcalls/transport/track.py              116     14     32      4    86%
+aytgcalls/transport/video.py              151     21     36      9    83%
+aytgcalls/transport/webrtc.py             232     37     58     10    82%
+aytgcalls/types.py                        210     11     44      4    92%
+-------------------------------------------------------------------------
+TOTAL                                    7077   1837   2118    338    70%
+
+Static analysis
+All checks passed!
+Success: no issues found in 48 source files
+git diff --check passed
+
+Package checks
+Successfully built aytgcalls-0.7.0.tar.gz and aytgcalls-0.7.0-py3-none-any.whl
+Checking /tmp/aycalls-audit.HInqAol8/dist/aytgcalls-0.7.0-py3-none-any.whl: PASSED
+Checking /tmp/aycalls-audit.HInqAol8/dist/aytgcalls-0.7.0.tar.gz: PASSED
+No broken requirements found.
+No broken requirements found.
+No broken requirements found.
+
+Live Telegram preflight
+⏭  SKIPPED — missing environment variables: API_ID, API_HASH, STRING_SESSION, TEST_CHAT_ID
+
+Python dependency advisory scan
+No known vulnerabilities found
+35 installed distributions queried through PyPI
+
+Post-fix verification
+Clean [all,dev] wheel environment
+
+=========================== short test summary info ============================
+SKIPPED [1] examples/tests/test_saavn.py:26: requires live JioSaavn access
+SKIPPED [1] examples/tests/test_youtube.py:42: requires live YouTube access
+SKIPPED [1] examples/tests/test_youtube.py:55: requires live YouTube access
+======================= 323 passed, 3 skipped in 28.36s ========================
+
+Isolated Pyrofork environment
+================== 322 passed, 3 skipped in 73.68s (0:01:13) ===================
+Explicit video query follow-up check passed separately on Pyrofork.
+
+Opt-in live providers
+=========================== short test summary info ============================
+FAILED examples/tests/test_youtube.py::test_live_search_aytube_resolution - a...
+FAILED examples/tests/test_youtube.py::test_live_resolve_url - assert None is...
+========================= 2 failed, 8 passed in 21.26s =========================
+
+Clean dependency scan
+No known vulnerabilities found
+59 distributions scanned in the clean environment.
+
+Reconnect and cross-runtime verification
+Loopback covers SFU source timeout, DTLS close, retry exhaustion, and explicit leave.
+3.10 ======================= 327 passed, 3 skipped in 26.49s ========================
+3.11 ======================= 327 passed, 3 skipped in 26.46s ========================
+3.12 ======================= 327 passed, 3 skipped in 26.79s ========================
+pyrofork ======================= 327 passed, 3 skipped in 26.81s ========================
+Ruff, mypy, wheel, and source distribution checks passed.
+Python 3.10 dependency audit found two advisories in dnspython 2.8.0: CVE-2026-114605 and CVE-2026-128089.
+Python 3.11 dependency audit found zero known advisories in 57 scanned Python distributions.
+Final-wheel benchmark ran eight samples per operation and verified matching full-decode PCM hashes.
+
+SDK playback and live-check verification
+3.10 ======================= 332 passed, 3 skipped in 27.28s ========================
+3.11 ======================= 332 passed, 3 skipped in 27.25s ========================
+3.12 ======================= 332 passed, 3 skipped in 28.55s ========================
+pyrofork ======================= 332 passed, 3 skipped in 28.48s ========================
+Independent SDK compatibility runs passed on Kurigram, Pyrofork, Pyrogram, and a Hydrogram/Telethon environment without Pyrogram.
+Strict live preflight returned exit 2 for missing credentials; default preflight skipped with exit 0.
+The live probe passed against the local SFU and sent a leave request.
+
+python-telegram-bot verification
+PTB 22.8 command, download, bot reply, RTP and cleanup passed across the tested MTProto clients.
+PTB 20.0 with Hydrogram and Telethon ========================= 7 passed, 3 skipped in 4.78s =========================
+Full Python 3.12 suite ======================= 335 passed, 3 skipped in 22.91s ========================

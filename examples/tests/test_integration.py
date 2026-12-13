@@ -23,7 +23,7 @@ raw = pyrogram.raw
 
 from aiortc.rtcdtlstransport import RTCDtlsFingerprint  # noqa: E402
 
-from aytgcalls import CallConfig, GroupCall  # noqa: E402
+from aytgcalls import CallConfig, GroupCall, GroupCallFactory  # noqa: E402
 from aytgcalls.exceptions import AlreadyJoined, GroupCallNotFound  # noqa: E402
 from aytgcalls.types import DisconnectReason, LoopMode, PlaybackState  # noqa: E402
 
@@ -408,3 +408,128 @@ async def test_no_tasks_or_processes_leak_after_leave(tone_wav: Path) -> None:
     assert len(asyncio.all_tasks()) <= baseline, sorted(
         task.get_coro().__qualname__ for task in asyncio.all_tasks()
     )
+
+
+def _reconnect_config() -> CallConfig:
+    return CallConfig(
+        buffer_ms=200, prefetch_ms=40, auto_leave=False, keepalive_interval=0.05,
+        reconnect_initial_delay=0.1, reconnect_max_attempts=1, reconnect_jitter=0,
+    )
+
+
+@pytest.mark.parametrize("close_transport", [False, True], ids=["sfu-timeout", "dtls-close"])
+async def test_factory_reconnect_resumes_rtp_and_owns_the_call(
+    long_tone_wav: Path, close_transport: bool,
+) -> None:
+    first_sfu, second_sfu = FakeSfu(), FakeSfu()
+    await asyncio.gather(first_sfu.gather(), second_sfu.gather())
+    client = FakeTelegram(first_sfu)
+    factory = GroupCallFactory(client, config=_reconnect_config())
+    call = factory.create(CHAT_ID)
+    client.group_call = call
+    dropped = asyncio.Event()
+
+    @call.on_disconnect
+    def _on_drop(_call: GroupCall, reason: DisconnectReason) -> None:
+        expected = DisconnectReason.TRANSPORT_FAILED if close_transport else DisconnectReason.SFU_TIMEOUT
+        if reason is expected:
+            client.forget_sources = False
+            dropped.set()
+
+    async def receive_audio(sfu: FakeSfu, source: int) -> None:
+        receiver = await sfu.start_receiver(source)
+        assert receiver.track is not None
+        while True:
+            frame = await receiver.track.recv()
+            if frame.to_ndarray().any():
+                return
+
+    try:
+        await factory.play(CHAT_ID, long_tone_wav)
+        first_source = call.ssrc
+        assert first_source is not None
+        await asyncio.wait_for(receive_audio(first_sfu, first_source), timeout=5)
+
+        client.sfu = second_sfu
+        if close_transport:
+            await first_sfu.dtls.stop()
+        else:
+            client.forget_sources = True
+        await asyncio.wait_for(dropped.wait(), timeout=5)
+        assert factory.get(CHAT_ID) is call
+        assert await asyncio.wait_for(factory.get_or_create(CHAT_ID), timeout=5) is call
+        assert call.ssrc is not None and call.ssrc != first_source
+        await asyncio.wait_for(receive_audio(second_sfu, call.ssrc), timeout=5)
+        assert call.player.current is not None
+        assert call.player.current.uri == str(long_tone_wav)
+        assert await factory.leave(CHAT_ID)
+        assert factory.get(CHAT_ID) is None
+        assert not call.is_connected
+    finally:
+        await factory.leave_all()
+        await call.leave()
+        await client.cleanup()
+        await asyncio.gather(first_sfu.close(), second_sfu.close())
+
+
+async def test_reconnect_exhaustion_cleans_up_player_and_subscription(long_tone_wav: Path) -> None:
+    sfu = FakeSfu()
+    await sfu.gather()
+    client = FakeTelegram(sfu)
+    factory = GroupCallFactory(client, config=_reconnect_config())
+    call = factory.create(CHAT_ID)
+    client.group_call = call
+    gave_up = asyncio.Event()
+
+    @call.on_disconnect
+    def _on_give_up(_call: GroupCall, reason: DisconnectReason) -> None:
+        if reason is DisconnectReason.TRANSPORT_FAILED:
+            gave_up.set()
+
+    try:
+        await factory.play(CHAT_ID, long_tone_wav)
+        client.has_call = False
+        client.forget_sources = True
+        await asyncio.wait_for(gave_up.wait(), timeout=5)
+        assert factory.get(CHAT_ID) is None
+        assert not call.is_connected
+        assert client.handlers == []
+        assert call.player._reader_task is None  # noqa: SLF001
+    finally:
+        await factory.leave_all()
+        await call.leave()
+        await client.cleanup()
+        await sfu.close()
+
+
+async def test_factory_leave_cancels_pending_reconnect() -> None:
+    sfu = FakeSfu()
+    await sfu.gather()
+    client = FakeTelegram(sfu)
+    config = _reconnect_config()
+    config.reconnect_initial_delay = 5
+    factory = GroupCallFactory(client, config=config)
+    call = factory.create(CHAT_ID)
+    client.group_call = call
+    dropped = asyncio.Event()
+
+    @call.on_disconnect
+    def _on_drop(_call: GroupCall, reason: DisconnectReason) -> None:
+        if reason is DisconnectReason.SFU_TIMEOUT:
+            dropped.set()
+
+    try:
+        await factory.get_or_create(CHAT_ID)
+        client.forget_sources = True
+        await asyncio.wait_for(dropped.wait(), timeout=5)
+        assert call.is_reconnecting
+        assert await factory.leave(CHAT_ID)
+        assert not call.is_reconnecting
+        assert factory.get(CHAT_ID) is None
+        assert client.handlers == []
+        assert sum(isinstance(request, raw.functions.phone.JoinGroupCall) for request in client.requests) == 1
+    finally:
+        await factory.leave_all()
+        await call.leave()
+        await client.cleanup()
+        await sfu.close()

@@ -1,6 +1,6 @@
 # Bot + Assistant Pattern (Production Music Bot)
 
-Because Telegram restricts `phone.joinGroupCall` to **user accounts**, production Telegram music bots run **two Kurigram clients side by side**:
+Because Telegram restricts `phone.joinGroupCall` to **user accounts**, production Telegram music bots use a **command bot and an MTProto user assistant**:
 
 1. **Public Bot (`BOT_TOKEN`):** Receives `/play`, `/skip`, `/chplay`, `/pause`, `/bass` commands from users.
 2. **Assistant Account (`STRING_SESSION` via `AyClient` / `AyFac`):** Streams audio and video into the group or channel voice chat.
@@ -119,3 +119,53 @@ Pass `bot=bot_client` into `AyClient` (or `AyFac`) so the assistant (`STRING_SES
     ```
 
 See the full runnable script in [`examples/bot_plus_assistant.py`](https://github.com/Sinchu-xD/aytgcalls/blob/main/examples/bot_plus_assistant.py).
+
+
+## python-telegram-bot
+
+Install `aytgcalls[kurigram,ptb]` for a credential-built assistant, or choose the extra for your existing MTProto user client. The bot can create private-chat invites when it has Telegram's invite permission. A PTB command can pass a replied-to voice note, audio file, or video directly to `calls.play()`.
+
+```python
+import os
+
+from telegram.ext import Application, CommandHandler
+
+from aytgcalls import AyClient, AyCreds
+
+async def start_calls(application: Application) -> None:
+    calls = AyClient(AyCreds.from_env(), bot=application)
+    await calls.start()
+    application.bot_data["calls"] = calls
+
+
+async def stop_calls(application: Application) -> None:
+    calls = application.bot_data.pop("calls", None)
+    if calls is not None:
+        await calls.stop()
+
+
+async def play(update, context) -> None:
+    message = update.effective_message
+    if message is None:
+        return
+    source = " ".join(context.args) if context.args else message.reply_to_message
+    if source is None:
+        await message.reply_text("Send /play with a song name or reply to an audio message.")
+        return
+    calls = context.application.bot_data["calls"]
+    track, started = await calls.play(message.chat_id, source)
+    await message.reply_text(f"{'Playing' if started else 'Queued'} {track.display_name}")
+
+
+app = (
+    Application.builder()
+    .token(os.environ["BOT_TOKEN"])
+    .post_init(start_calls)
+    .post_shutdown(stop_calls)
+    .build()
+)
+app.add_handler(CommandHandler("play", play))
+app.run_polling()
+```
+
+The helper also accepts a PTB `Bot` directly. The MTProto user session uses its own Telegram credentials. [PTB Application lifecycle](https://docs.python-telegram-bot.org/en/stable/telegram.ext.application.html) · [Telegram group-call API](https://core.telegram.org/method/phone.joinGroupCall)

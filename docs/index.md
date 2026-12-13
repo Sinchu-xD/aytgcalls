@@ -259,5 +259,5 @@ Ultra-fast Telegram Group &amp; Channel streaming engine built in pure Python wi
 !!! warning "Kurigram vs Pyrogram Namespace"
     `aytgcalls` depends on **`kurigram`** (which imports as `pyrogram` using Layer 234 TL schemas). Uninstall vanilla `pyrogram` or `pyrofork` before installing `aytgcalls`:
     ```bash
-    pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls && pip install -U "aytgcalls[all]"
+    pip install -U "aytgcalls[all]"
     ```

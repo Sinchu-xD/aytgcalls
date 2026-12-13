@@ -1,6 +1,5 @@
-#!/bin/bash
-export API_ID="12345678"
-export API_HASH="c3c3e167xxxbe790"
-export STRING_SESSION="AQIProxxxxdG9oY4SpQAAAAHhVzrcAA"
-export TEST_CHAT_ID="-1001234567890"
-python3 _live_test.py
+#!/usr/bin/env bash
+set -euo pipefail
+
+aytgcalls_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+exec "${AYTGCALLS_PYTHON:-python3}" "$aytgcalls_root/examples/scripts/live_check.py" "$@"
