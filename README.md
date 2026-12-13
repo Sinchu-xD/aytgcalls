@@ -167,7 +167,7 @@ members = await client.get_participants("@channel")  # users, channels & chats
 await client.discard_call("@channel")
 ```
 
-> Telegram restricts `phone.joinGroupCall` to user sessions (`STRING_SESSION`). Use [`examples/bot_plus_assistant.py`](examples/bot_plus_assistant.py) so your `BOT_TOKEN` bot handles commands while `AyClient` streams.
+> Telegram restricts `phone.joinGroupCall` to user sessions (`STRING_SESSION`). See [`examples/bot_plus_assistant.py`](examples/bot_plus_assistant.py) and [`examples/mtproto/`](examples/mtproto/README.md) (`kurigram.py`, `pyrogram.py`, `pyrofork.py`, `hydrogram.py`, `telethon.py`, `python_telegram_bot.py`).
 
 </details>
 

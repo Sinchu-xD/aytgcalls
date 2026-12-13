@@ -168,4 +168,4 @@ app.add_handler(CommandHandler("play", play))
 app.run_polling()
 ```
 
-The helper also accepts a PTB `Bot` directly. The MTProto user session uses its own Telegram credentials. [PTB Application lifecycle](https://docs.python-telegram-bot.org/en/stable/telegram.ext.application.html) · [Telegram group-call API](https://core.telegram.org/method/phone.joinGroupCall)
+The helper also accepts a PTB `Bot` directly. See [`examples/mtproto/python_telegram_bot.py`](https://github.com/Sinchu-xD/aytgcalls/blob/main/examples/mtproto/python_telegram_bot.py) for the complete runnable script (and [`examples/mtproto/`](https://github.com/Sinchu-xD/aytgcalls/tree/main/examples/mtproto) for separate Kurigram, Pyrogram, Pyrofork, Hydrogram, and Telethon scripts). The MTProto user session uses its own Telegram credentials. [PTB Application lifecycle](https://docs.python-telegram-bot.org/en/stable/telegram.ext.application.html) · [Telegram group-call API](https://core.telegram.org/method/phone.joinGroupCall)
