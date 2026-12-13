@@ -26,6 +26,7 @@ import asyncio
 import collections
 import contextlib
 import os
+import sys
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace as dataclass_replace
@@ -34,32 +35,32 @@ from typing import Any
 from ..config import CallConfig
 from ..exceptions import (
     AytgcallsError,
+    ExtractorError,
     FFmpegError,
     InvalidAudioSource,
     MediaSourceError,
     NotPlaying,
+    StreamTimeoutError,
 )
 from ..logger import get_logger
 from ..media.av_decoder import PyAVDecoder
 from ..media.av_video import PyAVVideoDecoder
 from ..media.buffer import PcmRingBuffer
+from ..media.extractors import ExtractorRegistry
 from ..media.ffmpeg import FFmpegProcess
 from ..media.filters import AudioFilter, AudioFilterProcessor
 from ..media.http import create_shared_http_session
 from ..media.metadata import MediaInfo, probe_media_info
-from ..media.saavn import is_saavn_source, resolve_saavn
 from ..media.source import SUPPORTED_HINT_EXTENSIONS, validate_source
 from ..media.video_ffmpeg import FFmpegVideoProcess
 from ..media.volume import apply_gain, percent_to_gain
-from ..media.youtube import (
-    is_youtube_query,
-    is_ytdlp_url,
-    resolve_aytube,
-    resolve_url,
-    search_aytube,
-)
 from ..transport.track import PcmStreamTrack
 from ..transport.video import H264StreamTrack
+
+if sys.version_info >= (3, 11):
+    from asyncio import timeout as async_timeout
+else:
+    from async_timeout import timeout as async_timeout
 from ..types import (
     BYTES_PER_FRAME,
     FRAME_MS,
@@ -78,6 +79,9 @@ logger = get_logger("player")
 __all__ = ["Player", "AyPlayer"]
 
 StreamEndCallback = Callable[[AudioSource, StreamEndReason], Awaitable[None] | None]
+TrackStartCallback = Callable[[AudioSource], Awaitable[None] | None]
+QueueEmptyCallback = Callable[[], Awaitable[None] | None]
+ErrorCallback = Callable[[BaseException], Awaitable[None] | None]
 
 _FRAME_SECONDS = FRAME_MS / 1000.0
 _PYAV_HTTPS_SUPPORTED: bool = False
@@ -97,13 +101,23 @@ class Player:
         config: CallConfig | None = None,
         queue: TrackQueue | None = None,
         on_stream_end: StreamEndCallback | None = None,
+        on_track_start: TrackStartCallback | None = None,
+        on_queue_empty: QueueEmptyCallback | None = None,
+        on_error: ErrorCallback | None = None,
+        extractor_registry: ExtractorRegistry | None = None,
         video_track: H264StreamTrack | None = None,
     ) -> None:
         self.config = config or CallConfig()
         self.track = track
-        self.queue = queue or TrackQueue()
+        self.queue = queue or TrackQueue(max_size=self.config.max_queue_size)
         self.state = StateMachine()
         self.on_stream_end = on_stream_end
+        self.on_track_start = on_track_start
+        self.on_queue_empty = on_queue_empty
+        self.on_error = on_error
+        self.extractor_registry = extractor_registry or ExtractorRegistry(
+            fallback_chains=self.config.extractor_fallbacks
+        )
         self._video_track = video_track
 
         self._buffer = PcmRingBuffer(
@@ -128,8 +142,10 @@ class Player:
         self._info: dict[str, MediaInfo] = {}
         self._info_tasks: dict[str, asyncio.Task[MediaInfo]] = {}
         self._prefetch_tasks: set[asyncio.Task[Any]] = set()
+        self._prefetched_ids: set[str] = set()
         self._http_session: Any = None
         self._closed = False
+        self._stalled = False
 
         # Video pipeline state
         self._video_process: FFmpegVideoProcess | PyAVVideoDecoder | None = None
@@ -141,6 +157,8 @@ class Player:
         self._raw_pcm_buf = bytearray()
 
         self.track.set_provider(self._provide_frame)
+        if hasattr(self.track, "set_zero_copy_provider"):
+            self.track.set_zero_copy_provider(self._provide_frame_into)
 
     @property
     def playback_state(self) -> PlaybackState:
@@ -215,6 +233,27 @@ class Player:
             frame = apply_gain(frame, self._gain)
         return frame
 
+    async def _provide_frame_into(self, dest: bytearray) -> int | None:
+        """Zero-copy frame read directly into a pre-allocated track buffer."""
+        if self._closed or self.state.state is not PlaybackState.PLAYING:
+            return None
+        if not self._buffer.is_primed:
+            return None
+        n = self._buffer.read_into(dest)
+        if n is None:
+            return None
+        self._frames_played += 1
+        self._check_end_markers()
+        if self._filter.active is not AudioFilter.NONE or self._gain != 1.0:
+            raw = bytes(dest[:n])
+            if self._filter.active is not AudioFilter.NONE:
+                raw = self._filter.process(raw)
+            if self._gain != 1.0:
+                raw = apply_gain(raw, self._gain)
+            n = min(len(raw), len(dest))
+            dest[:n] = raw[:n]
+        return n
+
     def _check_end_markers(self) -> None:
         """Fire ``on_stream_end`` exactly when the last frame of a source has been sent."""
         while self._end_markers and self._buffer.frames_read >= self._end_markers[0][0]:
@@ -222,10 +261,37 @@ class Player:
             if self._decoding and self._decoding[0].id == source.id:
                 self._decoding.popleft()
             self._info.pop(source.id, None)
+            self._prefetched_ids.discard(source.id)
             # Playback has crossed into whatever is next.
             self._frames_played = 0
             self._position_offset = self._decoding[0].start_at if self._decoding else 0.0
             self._emit_stream_end(source, StreamEndReason.COMPLETED)
+            if self._decoding and self._decoding[0].id != source.id:
+                self._emit_track_start(self._decoding[0])
+
+    def _emit_track_start(self, source: AudioSource) -> None:
+        if self.on_track_start is None:
+            return
+        result = self.on_track_start(source)
+        if asyncio.iscoroutine(result):
+            task = asyncio.ensure_future(result)
+            task.add_done_callback(_log_task_exception)
+
+    def _emit_queue_empty(self) -> None:
+        if self.on_queue_empty is None:
+            return
+        result = self.on_queue_empty()
+        if asyncio.iscoroutine(result):
+            task = asyncio.ensure_future(result)
+            task.add_done_callback(_log_task_exception)
+
+    def _emit_error(self, exc: BaseException) -> None:
+        if self.on_error is None:
+            return
+        result = self.on_error(exc)
+        if asyncio.iscoroutine(result):
+            task = asyncio.ensure_future(result)
+            task.add_done_callback(_log_task_exception)
 
     def _emit_stream_end(self, source: AudioSource, reason: StreamEndReason) -> None:
         if self.on_stream_end is None:
@@ -235,63 +301,58 @@ class Player:
             task = asyncio.ensure_future(result)
             task.add_done_callback(_log_task_exception)
 
+    def process_health(self) -> dict[str, Any]:
+        """Return health & diagnostic info for active audio/video decoders."""
+        proc = self._process
+        sub = getattr(proc, "_process", None) if proc is not None else None
+        return {
+            "decoder": type(proc).__name__ if proc is not None else None,
+            "pid": getattr(sub, "pid", None),
+            "running": bool(proc.is_running) if proc is not None else False,
+            "stalled": self._stalled,
+            "source": self.current.display_name if self.current else None,
+            "buffered_ms": self.buffered_ms,
+            "position": round(self.position, 2),
+            "frames_read": self._buffer.frames_read,
+            "video_running": self.is_playing_video,
+        }
+
     async def _resolve_source(self, source: Any) -> AudioSource:
         """Resolve any raw query/URL/path (or queued AudioSource) into a playable :class:`AudioSource`."""
         ttl = self.config.url_cache_ttl
         query_text: str | None = (
             source.uri
-            if isinstance(source, AudioSource) and not source.uri.startswith(("http://", "https://"))
+            if isinstance(source, AudioSource) and source.kind is not SourceKind.RAW_PCM
             else (source if isinstance(source, str) else None)
         )
-        if query_text is not None and is_saavn_source(query_text):
-            resolved_saavn = await resolve_saavn(query_text, cache_ttl=ttl)
-            if resolved_saavn is None:
-                raise MediaSourceError(f"Could not resolve JioSaavn track: {query_text!r}")
-            return resolved_saavn
-
-        if query_text is not None and is_youtube_query(query_text):
-            resolved_yt = await search_aytube(query_text, cache_ttl=ttl)
-            if resolved_yt is None:
-                raise MediaSourceError(
-                    f"Could not resolve YouTube query {query_text!r} (check cookies or network)."
-                )
-            logger.info("Resolved via aytube search: %s", resolved_yt.display_name)
-            return resolved_yt
-
-        if query_text is not None and _is_plain_song_query(query_text):
-            resolved_plain = await search_aytube(f"yt:{query_text}", cache_ttl=ttl)
-            if resolved_plain is not None:
-                logger.info("Resolved song query via aytube: %s", resolved_plain.display_name)
-                return resolved_plain
-            resolved_saavn = await resolve_saavn(f"saavn:{query_text}", cache_ttl=ttl)
-            if resolved_saavn is not None:
-                logger.info("Resolved song query via JioSaavn: %s", resolved_saavn.display_name)
-                return resolved_saavn
-            raise MediaSourceError(
-                f"Could not resolve song query {query_text!r} (no stream found on YouTube/JioSaavn)."
-            )
-
-        track = validate_source(source)
-        if track.kind is SourceKind.URL and is_saavn_source(track.uri):
-            resolved_saavn = await resolve_saavn(track.uri, cache_ttl=ttl)
-            if resolved_saavn is not None:
-                return resolved_saavn
-
-        if (
-            track.kind is SourceKind.URL
-            and is_ytdlp_url(track.uri)
-            and not is_saavn_source(track.uri)
-        ):
-            resolved = await resolve_url(track.uri, cache_ttl=ttl)
+        if query_text is not None:
+            resolved = await self.extractor_registry.resolve_query(query_text, cache_ttl=ttl)
             if resolved is not None:
-                logger.info("Resolved stream: %s", resolved.display_name)
                 return resolved
-        return track
+            if _is_plain_song_query(query_text):
+                for prefix in ("yt:", "saavn:"):
+                    try:
+                        resolved = await self.extractor_registry.resolve_query(
+                            prefix + query_text, cache_ttl=ttl,
+                        )
+                    except ExtractorError:
+                        continue
+                    if resolved is not None:
+                        return resolved
+                raise ExtractorError(
+                    f"Could not resolve song query {query_text!r} (no stream found on YouTube or JioSaavn)."
+                )
+        return validate_source(source)
 
     def prefetch_source(self, source: Any) -> None:
         """Pre-resolve a queued source (URL extraction + metadata) in the background."""
         if not self.config.prefetch_next or self._closed or source is None:
             return
+        src_id = getattr(source, "id", None)
+        if src_id is not None:
+            if src_id in self._prefetched_ids:
+                return
+            self._prefetched_ids.add(src_id)
 
         async def _run() -> None:
             try:
@@ -303,6 +364,22 @@ class Player:
         task = asyncio.ensure_future(_run())
         self._prefetch_tasks.add(task)
         task.add_done_callback(self._prefetch_tasks.discard)
+
+    def _maybe_lookahead_prefetch(self, active_source: AudioSource, decoded_seconds: float) -> None:
+        """Pre-fetch ``queue[0]`` cleanly ``lookahead_seconds`` before the active track ends."""
+        if not self.config.prefetch_next or not self.queue.items:
+            return
+        upcoming = self.queue.items[0]
+        if upcoming.id in self._prefetched_ids:
+            return
+        lookahead = self.config.lookahead_seconds
+        info = self._info.get(active_source.id)
+        if info is not None and info.duration is not None:
+            remaining = max(0.0, info.duration - (active_source.start_at + decoded_seconds))
+            if remaining <= lookahead:
+                self.prefetch_source(upcoming)
+        elif decoded_seconds >= min(5.0, max(1.0, lookahead * 0.25)):
+            self.prefetch_source(upcoming)
 
     async def play(self, source: Any | None = None, *, replace: bool = True) -> AudioSource:
         """Start (or replace) playback.
@@ -557,26 +634,20 @@ class Player:
         ttl = self.config.url_cache_ttl
         query_text: str | None = (
             source.uri
-            if isinstance(source, AudioSource) and not source.uri.startswith(("http://", "https://"))
+            if isinstance(source, AudioSource) and source.kind is not SourceKind.RAW_PCM
             else (source if isinstance(source, str) else None)
         )
-        if query_text is not None and is_youtube_query(query_text):
-            resolved = await search_aytube(query_text, audio_only=False, cache_ttl=ttl)
-            if resolved is None:
-                raise MediaSourceError(f"Could not resolve YouTube video query: {query_text!r}")
-            return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
-        if query_text is not None and _is_plain_song_query(query_text):
-            resolved = await search_aytube(f"yt:{query_text}", audio_only=False, cache_ttl=ttl)
-            if resolved is None:
-                raise MediaSourceError(f"Could not resolve video query: {query_text!r}")
-            return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
+        if query_text is not None:
+            track = await self.extractor_registry.resolve_query(
+                query_text, audio_only=False, cache_ttl=ttl,
+            )
+            if track is None and _is_plain_song_query(query_text):
+                track = await self.extractor_registry.resolve_query(
+                    f"yt:{query_text}", audio_only=False, cache_ttl=ttl,
+                )
+            if track is not None:
+                return dataclass_replace(track, start_at=start_at) if start_at > 0 else track
         track = validate_source(source)
-        if track.kind is SourceKind.URL and is_ytdlp_url(track.uri):
-            resolved = await resolve_aytube(track.uri, audio_only=False, cache_ttl=ttl)
-            if resolved is None:
-                resolved = await resolve_url(track.uri, audio_only=False, cache_ttl=ttl)
-            if resolved is not None:
-                return dataclass_replace(resolved, start_at=start_at) if start_at > 0 else resolved
         return dataclass_replace(track, start_at=start_at) if start_at > 0 else track
 
     async def _start_video_pipeline(
@@ -750,21 +821,17 @@ class Player:
                 if source is None:
                     break
                 try:
-                    # Resolve any raw queued yt:/saavn:/plain/URL entries (hits cache if prefetched).
-                    if (
-                        is_saavn_source(source.uri)
-                        or is_youtube_query(source.uri)
-                        or (source.kind is SourceKind.FILE and _is_plain_song_query(source.uri))
-                        or (source.kind is SourceKind.URL and is_ytdlp_url(source.uri))
-                    ):
-                        source = await self._resolve_source(source)
+                    source = await self._resolve_source(source)
                     self._decoding.append(source)
                     self._probe_in_background(source)
+                    if len(self._decoding) == 1:
+                        self._emit_track_start(source)
                     await self._decode_source(source)
                 except asyncio.CancelledError:
                     raise
                 except (FFmpegError, InvalidAudioSource, MediaSourceError) as exc:
                     logger.error("Playback of %s failed: %s", source.display_name, exc)
+                    self._emit_error(exc)
                     with contextlib.suppress(ValueError):
                         self._decoding.remove(source)
                     self._emit_stream_end(source, StreamEndReason.ERROR)
@@ -857,16 +924,36 @@ class Player:
 
         process = await self._start_decoder(source)
         self._process = process
+        self._stalled = False
         first_written = False
+        frames_decoded = 0
+        stall_timeout = self.config.stall_timeout or None
         try:
             while True:
                 await self._resume_event.wait()  # pause stops us consuming the pipe
-                chunk = await process.read(BYTES_PER_FRAME)
+                try:
+                    async with async_timeout(stall_timeout):
+                        chunk = await process.read(BYTES_PER_FRAME)
+                except asyncio.TimeoutError as exc:
+                    if stall_timeout is None:
+                        raise
+                    self._stalled = True
+                    logger.warning(
+                        "Stream stalled for >%.1fs on %s; skipping to next track",
+                        stall_timeout,
+                        source.display_name,
+                    )
+                    raise StreamTimeoutError(
+                        f"Audio decoder stalled for >{stall_timeout:g}s on {source.display_name!r}"
+                    ) from exc
                 if not chunk:
                     break
                 if len(chunk) < BYTES_PER_FRAME:
                     chunk = chunk + b"\x00" * (BYTES_PER_FRAME - len(chunk))
                 await self._buffer.write(chunk)  # backpressure lives here
+                frames_decoded += 1
+                if frames_decoded % 25 == 0:
+                    self._maybe_lookahead_prefetch(source, frames_decoded * _FRAME_SECONDS)
                 if not first_written:
                     first_written = True
                     self.track.stats.first_audio_ms = round(
@@ -880,17 +967,23 @@ class Player:
 
     async def _drain_and_idle(self) -> None:
         """Wait for the buffered tail to actually play out, then go idle."""
+        self._buffer.finish_prefetch()
         # Bounded: if the sender stopped pulling we must not hang here forever.
         timeout = (self._buffer.capacity_frames + 2) * _FRAME_SECONDS * 3
-        await self._buffer.wait_drained(timeout=timeout)
+        while not await self._buffer.wait_drained(timeout=timeout):
+            if self.state.state is not PlaybackState.PAUSED:
+                break
+            await self._resume_event.wait()
         self._check_end_markers()
         # Any marker still pending (buffer cleared under us) fires now.
         while self._end_markers:
             _, source = self._end_markers.pop(0)
             self._emit_stream_end(source, StreamEndReason.COMPLETED)
+        self._buffer.clear()
         self._decoding.clear()
         if self.state.state is PlaybackState.PLAYING:
             self.state.transition(PlaybackState.IDLE)
+        self._emit_queue_empty()
         logger.info("Queue exhausted; player idle")
 
     async def __aenter__(self) -> Player:

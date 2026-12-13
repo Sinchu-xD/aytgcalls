@@ -9,6 +9,7 @@ Verified against the TL schema shipped with kurigram 2.2.24 (PROTOCOL.md §8).
 
 from __future__ import annotations
 
+import inspect
 import json
 import random
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..exceptions import TelegramCallError, TransportError
 from ..logger import dump_signaling, get_logger
-from .client import import_pyrogram
+from .client import import_pyrogram_family
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -46,9 +47,9 @@ class GroupCallSignaling:
     attached for the well-known error ids.
     """
 
-    def __init__(self, client: Client) -> None:
+    def __init__(self, client: Client, *, library: Any = None) -> None:
         self._client = client
-        self._pyrogram = import_pyrogram()
+        self._pyrogram = library or import_pyrogram_family(client)
 
     @property
     def raw(self) -> Any:
@@ -209,7 +210,7 @@ class GroupCallSignaling:
         """``phone.SendGroupCallMessage`` — send a live chat message inside a VC / Channel Live Stream."""
         fn_cls = getattr(self.raw.functions.phone, "SendGroupCallMessage", None)
         if fn_cls is None:
-            raise TransportError("SendGroupCallMessage is unavailable in this Kurigram TL layer")
+            raise TransportError("This MTProto client's TL layer does not support live call messages")
         kwargs: dict[str, Any] = {
             "call": call,
             "random_id": random.randint(1, 2**63 - 1),
@@ -264,12 +265,15 @@ class GroupCallSignaling:
         kwargs: dict[str, Any] = {"call": call}
         if join_muted is not None:
             kwargs["join_muted"] = join_muted
+        request = self.raw.functions.phone.ToggleGroupCallSettings
         if messages_enabled is not None:
+            if "messages_enabled" not in inspect.signature(request).parameters:
+                raise TransportError("This MTProto client's TL layer does not support call chat settings")
             kwargs["messages_enabled"] = messages_enabled
         if reset_invite_hash is not None:
             kwargs["reset_invite_hash"] = reset_invite_hash
         return await self._invoke(
-            self.raw.functions.phone.ToggleGroupCallSettings(**kwargs),
+            request(**kwargs),
             what="phone.toggleGroupCallSettings",
         )
 

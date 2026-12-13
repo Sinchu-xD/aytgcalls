@@ -55,7 +55,11 @@ class PcmStreamTrack(MediaStreamTrack):
         self._frame_seconds = frame_ms / 1000.0
         self._samples = SAMPLE_RATE * frame_ms // 1000
         self._frame_bytes = self._samples * CHANNELS * 2
-        self._silence = b"\x00" * self._frame_bytes
+        self._silence = bytearray(self._frame_bytes)
+        self._silence_mv = memoryview(self._silence)
+        self._scratch = bytearray(self._frame_bytes)
+        self._scratch_mv = memoryview(self._scratch)
+        self._provider_into: Callable[[bytearray], Awaitable[int | None]] | None = None
         self._pts = 0
         self._deadline: float | None = None
         self._closed = False
@@ -65,6 +69,12 @@ class PcmStreamTrack(MediaStreamTrack):
     def set_provider(self, provider: FrameProvider | None) -> None:
         """Swap the frame source (used when the player starts/stops)."""
         self._provider = provider
+
+    def set_zero_copy_provider(
+        self, provider: Callable[[bytearray], Awaitable[int | None]] | None
+    ) -> None:
+        """Attach a zero-copy provider writing directly into our pre-allocated buffer."""
+        self._provider_into = provider
 
     @property
     def stats(self) -> CallStats:
@@ -91,8 +101,20 @@ class PcmStreamTrack(MediaStreamTrack):
 
         await self._pace()
 
-        payload: bytes | None = None
-        if self._provider is not None:
+        payload: bytes | bytearray | memoryview | None = None
+        if self._provider_into is not None:
+            try:
+                written = await self._provider_into(self._scratch)
+                if written is not None and written > 0:
+                    if written < self._frame_bytes:
+                        self._scratch_mv[written:] = self._silence_mv[written:]
+                    payload = self._scratch_mv
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("Zero-copy frame provider raised; emitting silence")
+                payload = None
+        elif self._provider is not None:
             try:
                 payload = await self._provider()
             except asyncio.CancelledError:
@@ -101,25 +123,30 @@ class PcmStreamTrack(MediaStreamTrack):
                 logger.exception("Frame provider raised; emitting silence")
                 payload = None
 
+        has_provider = self._provider_into is not None or self._provider is not None
         if not payload:
-            payload = self._silence
+            payload = self._silence_mv
             self._stats.frames_silence += 1
-            if self._provider is not None:
+            if has_provider:
                 self._stats.underruns += 1
         else:
-            if len(payload) < self._frame_bytes:
-                payload = payload + self._silence[len(payload) :]
-            elif len(payload) > self._frame_bytes:
-                payload = payload[: self._frame_bytes]
+            n = len(payload)
+            if payload is not self._scratch_mv:
+                if n < self._frame_bytes:
+                    self._scratch_mv[:n] = memoryview(payload)[:n]
+                    self._scratch_mv[n:] = self._silence_mv[n:]
+                    payload = self._scratch_mv
+                elif n > self._frame_bytes:
+                    payload = memoryview(payload)[: self._frame_bytes]
             self._stats.frames_encoded += 1
             if not self.started.is_set():
                 self.started.set()
 
         return self._build_frame(payload)
 
-    def _build_frame(self, payload: bytes) -> AudioFrame:
+    def _build_frame(self, payload: bytes | bytearray | memoryview) -> AudioFrame:
         frame = AudioFrame(format="s16", layout="stereo", samples=self._samples)
-        frame.planes[0].update(payload)
+        frame.planes[0].update(payload)  # type: ignore[arg-type]
         frame.sample_rate = SAMPLE_RATE
         frame.time_base = _TIME_BASE
         frame.pts = self._pts
@@ -129,6 +156,7 @@ class PcmStreamTrack(MediaStreamTrack):
     def stop(self) -> None:
         self._closed = True
         self._provider = None
+        self._provider_into = None
         super().stop()
 
 

@@ -1,13 +1,14 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "aytgcalls"
 version = "0.7.0"
-description = "Ultra-fast Telegram Group & Channel Voice/Video streaming engine (117x faster play() than py-tgcalls) powered by in-process PyAV, aiortc WebRTC, Kurigram Layer 234, NumPy Live DSP, aytube & SaavnAPI."
+description = "Telegram group and channel voice/video streaming with PyAV, aiortc, NumPy DSP, and multiple MTProto clients."
 readme = "README.md"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 authors = [{ name = "aytgcalls contributors" }]
 keywords = [
@@ -61,7 +62,6 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Framework :: AsyncIO",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -70,30 +70,43 @@ classifiers = [
     "Topic :: Multimedia :: Video",
 ]
 
-# NOTE: kurigram imports as `pyrogram`. It must NOT be installed alongside
-# `pyrogram` or `pyrofork`. See README -> Installation.
 dependencies = [
-    "kurigram>=2.2.9",
-    "aiortc>=1.9.0",
+    "aiortc>=1.9.0; python_version < '3.11'",
+    "aiortc>=1.17.1; python_version >= '3.11'",
+    "dnspython>=2.9.2; python_version >= '3.11'",
+    # aiortc versions supporting 3.10 cannot negotiate the DTLS stack in cryptography 51.
+    "cryptography<51; python_version < '3.11'",
+    "async-timeout>=4.0; python_version < '3.11'",
     "av>=11.0.0",
     "aiohttp>=3.9.0",
     "numpy>=1.26.0",
 ]
 
 [project.optional-dependencies]
+# Select one distribution that provides the pyrogram module.
+kurigram = ["kurigram>=2.2.9"]
+pyrofork = ["pyrofork>=2.3.69"]
+pyrogram = ["pyrogram>=2.0.106"]
+hydrogram = ["hydrogram>=0.2.0"]
+telethon = ["telethon>=1.39,<2"]
+ptb = ["python-telegram-bot>=20"]
 fast = [
     "tgcrypto>=1.2.5",
     "uvloop>=0.19.0; sys_platform != 'win32'",
 ]
-aytube = ["aytube>=2.1.2", "yt-dlp-ejs>=0.8.0"]
+aytube = ["aytube>=2.1.2", "yt-dlp>=2025.1.26", "yt-dlp-ejs>=0.8.0"]
 saavn = ["SaavnAPI>=1.0.0"]
 all = [
+    "kurigram>=2.2.9",
+    "hydrogram>=0.2.0",
+    "telethon>=1.39,<2",
+    "python-telegram-bot>=20",
     "tgcrypto>=1.2.5",
     "uvloop>=0.19.0; sys_platform != 'win32'",
     "aytube>=2.1.2",
+    "yt-dlp>=2025.1.26",
     "yt-dlp-ejs>=0.8.0",
     "SaavnAPI>=1.0.0",
-    "YouTubeMusic>=1.0.0",
 ]
 dev = [
     "pytest>=8.0",

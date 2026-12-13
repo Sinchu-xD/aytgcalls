@@ -7,6 +7,7 @@ importable and unit-testable without an MTProto stack present.
 
 from __future__ import annotations
 
+import importlib
 from typing import TYPE_CHECKING, Any
 
 from ..config import TelegramCredentials
@@ -26,10 +27,8 @@ __all__ = [
 ]
 
 _CONFLICT_HINT = (
-    "kurigram must be installed alone. Run:\n"
-    "  pip uninstall -y pyrogram pyrofork tgcalls py-tgcalls pytgcalls\n"
-    "  pip install -U kurigram\n"
-    "(kurigram is a maintained Pyrogram fork and still imports as `pyrogram`.)"
+    "Install aytgcalls[kurigram], aytgcalls[pyrofork], or pass an existing Hydrogram or "
+    "Telethon user client. Use one provider of the `pyrogram` module per environment."
 )
 
 
@@ -39,11 +38,18 @@ def import_pyrogram() -> Any:
         import pyrogram
     except ImportError as exc:
         raise AytgcallsError(
-            "kurigram is not installed. " + _CONFLICT_HINT
+            "The pyrogram module is unavailable. " + _CONFLICT_HINT
         ) from exc
     if not hasattr(pyrogram, "Client"):
         raise AytgcallsError("The installed `pyrogram` module looks broken. " + _CONFLICT_HINT)
     return pyrogram
+
+
+def import_pyrogram_family(client: Any) -> Any:
+    """Select the raw TL schema that owns this client's peer and update types."""
+    if any(cls.__module__.split(".")[0] == "hydrogram" for cls in type(client).__mro__):
+        return importlib.import_module("hydrogram")
+    return import_pyrogram()
 
 
 def build_user_client(

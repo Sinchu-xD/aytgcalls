@@ -26,6 +26,7 @@ __all__ = [
     "StreamEndReason",
     "DisconnectReason",
     "CallStats",
+    "EngineStats",
 ]
 
 #: Telegram group calls are always 48 kHz stereo Opus with 20 ms frames.
@@ -38,12 +39,24 @@ BYTES_PER_FRAME = SAMPLES_PER_FRAME * CHANNELS * SAMPLE_WIDTH  # 3840 bytes
 
 
 class AudioQuality(enum.Enum):
-    """Opus target bitrate presets for voice chat audio."""
+    """Opus target bitrate & sample-rate presets for voice chat audio."""
 
     LOW = 48_000
     MEDIUM = 64_000
     HIGH = 96_000
     STUDIO = 128_000
+
+    @property
+    def bitrate(self) -> int:
+        return int(self.value)
+
+    @property
+    def sample_rate(self) -> int:
+        return SAMPLE_RATE
+
+    @property
+    def channels(self) -> int:
+        return CHANNELS
 
     @classmethod
     def from_any(cls, value: Any) -> AudioQuality:
@@ -320,6 +333,26 @@ class CallStats:
             "dtls_state": self.dtls_state,
             "join_ms": self.join_ms,
             "first_audio_ms": self.first_audio_ms,
+        }
+
+
+@dataclass
+class EngineStats:
+    """Client-wide runtime telemetry returned by ``await client.stats()``."""
+
+    active_calls: int = 0
+    max_concurrent_calls: int = 0
+    queues: dict[str, int] = field(default_factory=dict)
+    ffmpeg_processes: list[dict[str, Any]] = field(default_factory=list)
+    uptime_seconds: float = 0.0
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "active_calls": self.active_calls,
+            "max_concurrent_calls": self.max_concurrent_calls,
+            "queues": dict(self.queues),
+            "ffmpeg_processes": list(self.ffmpeg_processes),
+            "uptime_seconds": self.uptime_seconds,
         }
 
 

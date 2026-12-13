@@ -10,17 +10,24 @@ from typing import Any
 
 __all__ = [
     "AytgcallsError",
+    "AyTgCallsError",
     "BotClientNotAllowed",
     "GroupCallNotFound",
+    "NoActiveCallError",
     "NotInGroup",
+    "AssistantNotInChatError",
     "AlreadyJoined",
     "NotJoined",
     "AlreadyPlaying",
     "NotPlaying",
     "InvalidAudioSource",
     "MediaSourceError",
+    "ExtractorError",
     "FFmpegError",
     "FFmpegNotInstalled",
+    "StreamTimeoutError",
+    "QueueFullError",
+    "CallLimitError",
     "OpusError",
     "TransportError",
     "ICEFailed",
@@ -31,6 +38,9 @@ __all__ = [
 
 class AytgcallsError(Exception):
     """Base class for every error raised by aytgcalls."""
+
+
+AyTgCallsError = AytgcallsError
 
 
 class BotClientNotAllowed(AytgcallsError):
@@ -53,8 +63,24 @@ class GroupCallNotFound(AytgcallsError):
     """No active voice chat in the target chat."""
 
 
+class NoActiveCallError(GroupCallNotFound):
+    """Alias/subclass raised when no active voice chat exists in the chat."""
+
+
 class NotInGroup(AytgcallsError):
     """The user session is not a member of the target chat."""
+
+
+class AssistantNotInChatError(NotInGroup):
+    """Raised when the assistant user account is not a member of the chat."""
+
+
+class QueueFullError(AytgcallsError):
+    """Raised when attempting to queue beyond ``max_queue_size``."""
+
+
+class CallLimitError(AytgcallsError):
+    """Raised when joining exceeds ``max_concurrent_calls``."""
 
 
 class AlreadyJoined(AytgcallsError):
@@ -79,6 +105,10 @@ class InvalidAudioSource(AytgcallsError):
 
 class MediaSourceError(AytgcallsError):
     """The source exists but FFmpeg could not decode it."""
+
+
+class ExtractorError(MediaSourceError):
+    """Raised when a pluggable or built-in media extractor fails."""
 
 
 class FFmpegError(AytgcallsError):
@@ -106,6 +136,10 @@ class FFmpegNotInstalled(FFmpegError):
             "  macOS:         brew install ffmpeg\n"
             "Or set AYTGCALLS_FFMPEG=/path/to/ffmpeg."
         )
+
+
+class StreamTimeoutError(FFmpegError):
+    """Raised when an audio/video decoder stalls past ``stall_timeout``."""
 
 
 class OpusError(AytgcallsError):

@@ -28,6 +28,7 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+from aiortc.mediastreams import MediaStreamTrack
 from aiortc.rtcdtlstransport import RTCCertificate, RTCDtlsParameters, RTCDtlsTransport
 from aiortc.rtcdtlstransport import RTCDtlsFingerprint as AiortcFingerprint
 from aiortc.rtcrtpparameters import (
@@ -38,6 +39,8 @@ from aiortc.rtcrtpparameters import (
     RTCRtpSendParameters,
 )
 from aiortc.rtcrtpsender import RTCRtpSender
+from av.frame import Frame
+from av.packet import Packet
 
 from ..exceptions import DTLSHandshakeFailed, ICEFailed, TransportError
 from ..logger import get_logger
@@ -93,6 +96,18 @@ def _dtls_role_for(remote_setup: str) -> str:
     if setup == "active":
         return "server"
     return "client"  # remote passive / actpass / unknown -> we are the client
+
+
+class _SenderTrack(MediaStreamTrack):
+    """Give each sender its own lifetime while the call owns its media tracks."""
+
+    def __init__(self, source: MediaStreamTrack) -> None:
+        super().__init__()
+        self.kind = source.kind
+        self._source = source
+
+    async def recv(self) -> Frame | Packet:
+        return await self._source.recv()
 
 
 class TelegramTransport:
@@ -314,7 +329,7 @@ class TelegramTransport:
         if dropped:
             logger.debug("Ignoring unsupported RTP header extensions: %s", dropped)
 
-        sender = RTCRtpSender(self._track, self._dtls)
+        sender = RTCRtpSender(_SenderTrack(self._track), self._dtls)
         sender._ssrc = self.audio_ssrc
         parameters = RTCRtpSendParameters(
             codecs=[codec],
@@ -360,7 +375,7 @@ class TelegramTransport:
             if ext.uri in SUPPORTED_HEADER_EXTENSIONS
         ]
 
-        sender = RTCRtpSender(self._video_track, self._dtls)
+        sender = RTCRtpSender(_SenderTrack(self._video_track), self._dtls)
         sender._ssrc = self.video_ssrc
         parameters = RTCRtpSendParameters(
             codecs=[codec],

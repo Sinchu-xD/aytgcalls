@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any
 
 from ..logger import get_logger
-from .client import import_pyrogram
+from .client import import_pyrogram_family
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -40,6 +40,18 @@ class CallUpdateEvent:
         return f"<CallUpdateEvent {self.kind} call_id={self.call_id} {self.extra}>"
 
 
+def update_handlers(
+    event: CallUpdateEvent, subscribers: dict[int, list[Handler]], wildcard: list[Handler],
+) -> list[Handler]:
+    handlers = list(wildcard)
+    if event.call_id is not None:
+        handlers.extend(subscribers.get(event.call_id, ()))
+    elif event.kind == "connection" and len(subscribers) == 1:
+        # Telegram sends no call ID for this update. Multiple active calls are ambiguous.
+        handlers.extend(next(iter(subscribers.values())))
+    return handlers
+
+
 class GroupCallUpdateRouter:
     """Registers one raw-update handler per client and fans out to subscribers.
 
@@ -49,19 +61,20 @@ class GroupCallUpdateRouter:
 
     _instances: weakref.WeakKeyDictionary[Any, GroupCallUpdateRouter] = weakref.WeakKeyDictionary()
 
-    def __init__(self, client: Client) -> None:
+    def __init__(self, client: Client, *, library: Any = None) -> None:
         self._client = client
+        self._library = library or import_pyrogram_family(client)
         self._subscribers: dict[int, list[Handler]] = {}
         self._wildcard: list[Handler] = []
         self._registered = False
         self._handler: Any = None
 
     @classmethod
-    def for_client(cls, client: Client) -> GroupCallUpdateRouter:
+    def for_client(cls, client: Client, *, library: Any = None) -> GroupCallUpdateRouter:
         """Return the router bound to ``client``, creating it on first use."""
         router = cls._instances.get(client)
         if router is None:
-            router = cls(client)
+            router = cls(client, library=library)
             cls._instances[client] = router
         return router
 
@@ -84,8 +97,7 @@ class GroupCallUpdateRouter:
     def _ensure_registered(self) -> None:
         if self._registered:
             return
-        pyrogram = import_pyrogram()
-        self._handler = pyrogram.handlers.RawUpdateHandler(self._on_raw_update)
+        self._handler = self._library.handlers.RawUpdateHandler(self._on_raw_update)
         self._client.add_handler(self._handler, group=-1)
         self._registered = True
         logger.debug("Registered raw update handler")
@@ -105,10 +117,7 @@ class GroupCallUpdateRouter:
         event = self._classify(update)
         if event is None:
             return
-        handlers = list(self._wildcard)
-        if event.call_id is not None:
-            handlers += list(self._subscribers.get(event.call_id, ()))
-        for handler in handlers:
+        for handler in update_handlers(event, self._subscribers, self._wildcard):
             try:
                 await handler(event)
             except asyncio.CancelledError:
@@ -117,7 +126,7 @@ class GroupCallUpdateRouter:
                 logger.exception("Group call update handler raised for %r", event)
 
     def _classify(self, update: Any) -> CallUpdateEvent | None:
-        raw = import_pyrogram().raw
+        raw = self._library.raw
         types = raw.types
         name = type(update).__name__
 

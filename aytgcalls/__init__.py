@@ -22,25 +22,32 @@ from __future__ import annotations
 
 import asyncio
 import signal
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from .config import AyConfig, AyCreds, CallConfig, TelegramCredentials, install_fast_loop
 from .exceptions import (
     AlreadyJoined,
     AlreadyPlaying,
+    AssistantNotInChatError,
+    AyTgCallsError,
     AytgcallsError,
     BotClientNotAllowed,
+    CallLimitError,
     DTLSHandshakeFailed,
+    ExtractorError,
     FFmpegError,
     FFmpegNotInstalled,
     GroupCallNotFound,
     ICEFailed,
     InvalidAudioSource,
     MediaSourceError,
+    NoActiveCallError,
     NotInGroup,
     NotJoined,
     NotPlaying,
     OpusError,
+    QueueFullError,
+    StreamTimeoutError,
     TelegramCallError,
     TransportError,
 )
@@ -66,6 +73,7 @@ from .types import (
     AyVideoQuality,
     CallStats,
     DisconnectReason,
+    EngineStats,
     LoopMode,
     PlaybackState,
     SourceKind,
@@ -75,6 +83,24 @@ from .types import (
 )
 
 __version__ = "0.7.0"
+
+if TYPE_CHECKING:
+    from .adapters import (
+        BaseClientAdapter,
+        HydrogramAdapter,
+        KurigramAdapter,
+        PyroforkAdapter,
+        PyrogramAdapter,
+        TelethonAdapter,
+        detect_adapter,
+    )
+    from .call.factory import AyFac, GroupCallFactory
+    from .call.group_call import AyCall, GroupCall
+    from .client import AyClient
+    from .media.extractors import BaseExtractor, ExtractorRegistry
+    from .player.player import AyPlayer, Player
+    from .player.queue import AyQueue, TrackQueue
+    from .telegram.discovery import ensure_assistant_in_chat, resolve_linked_chat
 
 
 def __getattr__(name: str) -> object:
@@ -112,6 +138,22 @@ def __getattr__(name: str) -> object:
         from .telegram.discovery import ensure_assistant_in_chat
 
         return ensure_assistant_in_chat
+    if name in (
+        "BaseClientAdapter",
+        "KurigramAdapter",
+        "PyroforkAdapter",
+        "PyrogramAdapter",
+        "HydrogramAdapter",
+        "TelethonAdapter",
+        "detect_adapter",
+    ):
+        from . import adapters
+
+        return getattr(adapters, name)
+    if name in ("BaseExtractor", "ExtractorRegistry"):
+        from .media import extractors
+
+        return getattr(extractors, name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -171,6 +213,15 @@ __all__ = [
     "GroupCall",
     "GroupCallFactory",
     "AyClient",
+    "BaseClientAdapter",
+    "KurigramAdapter",
+    "PyroforkAdapter",
+    "PyrogramAdapter",
+    "HydrogramAdapter",
+    "TelethonAdapter",
+    "detect_adapter",
+    "BaseExtractor",
+    "ExtractorRegistry",
     "Player",
     "TrackQueue",
     "ensure_assistant_in_chat",
@@ -187,6 +238,7 @@ __all__ = [
     "VideoQuality",
     "AudioSource",
     "CallStats",
+    "EngineStats",
     "DisconnectReason",
     "LoopMode",
     "PlaybackState",
@@ -203,17 +255,24 @@ __all__ = [
     "get_logger",
     # exceptions
     "AytgcallsError",
+    "AyTgCallsError",
     "BotClientNotAllowed",
     "GroupCallNotFound",
+    "NoActiveCallError",
     "NotInGroup",
+    "AssistantNotInChatError",
     "AlreadyJoined",
     "NotJoined",
     "AlreadyPlaying",
     "NotPlaying",
     "InvalidAudioSource",
     "MediaSourceError",
+    "ExtractorError",
     "FFmpegError",
     "FFmpegNotInstalled",
+    "StreamTimeoutError",
+    "QueueFullError",
+    "CallLimitError",
     "OpusError",
     "TransportError",
     "ICEFailed",

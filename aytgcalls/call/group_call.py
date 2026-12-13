@@ -16,8 +16,9 @@ import json
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import replace as dataclass_replace
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
+from ..adapters import BaseClientAdapter, detect_adapter
 from ..config import CallConfig
 from ..exceptions import (
     AlreadyJoined,
@@ -28,22 +29,18 @@ from ..exceptions import (
     TransportError,
 )
 from ..logger import dump_signaling, get_logger
+from ..media.extractors import ExtractorRegistry
 from ..media.filters import AudioFilter
 from ..media.telegram import TelegramDownloader, is_telegram_media
 from ..media.volume import telegram_volume
 from ..player.player import Player
 from ..player.queue import TrackQueue
-from ..telegram.client import ensure_user_session
 from ..telegram.discovery import (
     DiscoveredCall,
-    discover_group_call,
-    ensure_assistant_in_chat,
     invalidate_discovered_call,
     invalidate_verified_chat,
-    resolve_join_as_peer,
 )
-from ..telegram.signaling import GroupCallSignaling
-from ..telegram.updates import CallUpdateEvent, GroupCallUpdateRouter
+from ..telegram.updates import CallUpdateEvent
 from ..transport.sdp import parse_join_response
 from ..transport.track import PcmStreamTrack
 from ..transport.video import H264StreamTrack
@@ -60,14 +57,14 @@ from ..types import (
 )
 from .reconnect import BackoffPolicy, ReconnectManager
 
-if TYPE_CHECKING:
-    from pyrogram import Client
-
 logger = get_logger("call")
 
 __all__ = ["GroupCall", "AyCall"]
 
 StreamEndHandler = Callable[["GroupCall", AudioSource, StreamEndReason], Awaitable[None] | None]
+TrackStartHandler = Callable[["GroupCall", AudioSource], Awaitable[None] | None]
+QueueEmptyHandler = Callable[["GroupCall"], Awaitable[None] | None]
+ErrorHandler = Callable[["GroupCall", BaseException], Awaitable[None] | None]
 DisconnectHandler = Callable[["GroupCall", DisconnectReason], Awaitable[None] | None]
 ParticipantHandler = Callable[["GroupCall", list[Any]], Awaitable[None] | None]
 
@@ -75,48 +72,59 @@ ParticipantHandler = Callable[["GroupCall", list[Any]], Awaitable[None] | None]
 class GroupCall:
     """Publish audio into one Telegram group voice chat.
 
-    ``client`` must be a **user** session created by Kurigram. Passing a bot session
-    raises ``BotClientNotAllowed`` at join time.
+    ``client`` may be a user session from **Kurigram**, **Pyrogram**, **Hydrogram**,
+    **Telethon**, or a :class:`~aytgcalls.adapters.BaseClientAdapter`. Passing a bot
+    session raises ``BotClientNotAllowed`` at join time.
     """
 
     def __init__(
         self,
-        client: Client,
+        client: Any,
         chat_id: int | str | None = None,
         *,
-        bot: Client | None = None,
+        bot: Any = None,
         config: CallConfig | None = None,
         queue: TrackQueue | None = None,
+        extractor_registry: ExtractorRegistry | None = None,
     ) -> None:
-        self.client = client
+        self._adapter: BaseClientAdapter = detect_adapter(client)
+        self.client = self._adapter.raw_client
         self._bot = bot
         self.config = config or CallConfig()
         self.stats = CallStats()
 
-        self._signaling = GroupCallSignaling(client)
         self._track = PcmStreamTrack(stats=self.stats)
         self._video_track = H264StreamTrack(stats=self.stats)
         self.player = Player(
             self._track,
             video_track=self._video_track,
             config=self.config,
-            queue=queue,
+            queue=queue or TrackQueue(max_size=self.config.max_queue_size),
             on_stream_end=self._handle_stream_end,
+            on_track_start=self._handle_track_start,
+            on_queue_empty=self._handle_queue_empty,
+            on_error=self._handle_error,
+            extractor_registry=extractor_registry,
         )
 
         self._transport: TelegramTransport | None = None
         self._discovered: DiscoveredCall | None = None
         self._chat_id: int | str | None = chat_id
-        self._downloader = TelegramDownloader(client, directory=self.config.download_dir)
+        self._downloader = TelegramDownloader(
+            self.client, bot=bot, directory=self.config.download_dir,
+        )
         self._auto_leave_task: asyncio.Task[None] | None = None
         self._join_as: Any = None
         self._invite_hash: str | None = None
         self._joined = asyncio.Event()
         self._leaving = False
+        self._closed = False
         self._lock = asyncio.Lock()
 
         self._keepalive_task: asyncio.Task[None] | None = None
-        self._router: GroupCallUpdateRouter | None = None
+        self._auto_paused_empty = False
+        self._listeners: set[tuple[str, int]] = set()
+        self._self_id: int | None = None
         self._reconnect = ReconnectManager(
             self._reconnect_once,
             policy=BackoffPolicy(
@@ -125,10 +133,13 @@ class GroupCall:
                 max_attempts=self.config.reconnect_max_attempts,
                 jitter=self.config.reconnect_jitter,
             ),
-            on_give_up=lambda _exc: self._fire_disconnect(DisconnectReason.TRANSPORT_FAILED),
+            on_give_up=lambda _exc: self.leave(reason=DisconnectReason.TRANSPORT_FAILED),
         )
 
         self._stream_end_handlers: list[StreamEndHandler] = []
+        self._track_start_handlers: list[TrackStartHandler] = []
+        self._queue_empty_handlers: list[QueueEmptyHandler] = []
+        self._error_handlers: list[ErrorHandler] = []
         self._disconnect_handlers: list[DisconnectHandler] = []
         self._participant_handlers: list[ParticipantHandler] = []
         self._ping_ms: float | None = None
@@ -137,12 +148,26 @@ class GroupCall:
         self.player.state.on_change(self._on_player_state)
 
     @property
+    def adapter(self) -> BaseClientAdapter:
+        """The MTProto client adapter driving this call."""
+        return self._adapter
+
+    def get_queue(self) -> list[AudioSource]:
+        """Return upcoming queued tracks in order."""
+        return self.queue.get_queue()
+
+    @property
     def queue(self) -> TrackQueue:
         return self.player.queue
 
     @property
     def is_connected(self) -> bool:
         return self._joined.is_set()
+
+    @property
+    def is_reconnecting(self) -> bool:
+        """Whether the call is waiting for or attempting a transport reconnect."""
+        return self._reconnect.is_running
 
     @property
     def chat_id(self) -> int | str | None:
@@ -171,6 +196,24 @@ class GroupCall:
         self._stream_end_handlers.append(handler)
         return handler
 
+    #: Alias matching high-level naming.
+    on_track_end = on_stream_end
+
+    def on_track_start(self, handler: TrackStartHandler) -> TrackStartHandler:
+        """Decorator: called with ``(call, source)`` when playback starts a track."""
+        self._track_start_handlers.append(handler)
+        return handler
+
+    def on_queue_empty(self, handler: QueueEmptyHandler) -> QueueEmptyHandler:
+        """Decorator: called with ``(call,)`` when the queue drains to idle."""
+        self._queue_empty_handlers.append(handler)
+        return handler
+
+    def on_error(self, handler: ErrorHandler) -> ErrorHandler:
+        """Decorator: called with ``(call, exc)`` on stream/watchdog failures."""
+        self._error_handlers.append(handler)
+        return handler
+
     def on_disconnect(self, handler: DisconnectHandler) -> DisconnectHandler:
         """Decorator: called with ``(call, reason)`` when the call ends."""
         self._disconnect_handlers.append(handler)
@@ -180,6 +223,33 @@ class GroupCall:
         """Decorator: called with ``(call, participants)`` when VC participants change."""
         self._participant_handlers.append(handler)
         return handler
+
+    def _handle_track_start(self, source: AudioSource) -> None:
+        for handler in self._track_start_handlers:
+            try:
+                result = handler(self, source)
+                if asyncio.iscoroutine(result):
+                    asyncio.ensure_future(result)
+            except Exception:
+                logger.exception("on_track_start handler failed")
+
+    def _handle_queue_empty(self) -> None:
+        for handler in self._queue_empty_handlers:
+            try:
+                result = handler(self)
+                if asyncio.iscoroutine(result):
+                    asyncio.ensure_future(result)
+            except Exception:
+                logger.exception("on_queue_empty handler failed")
+
+    def _handle_error(self, exc: BaseException) -> None:
+        for handler in self._error_handlers:
+            try:
+                result = handler(self, exc)
+                if asyncio.iscoroutine(result):
+                    asyncio.ensure_future(result)
+            except Exception:
+                logger.exception("on_error handler failed")
 
     def _handle_stream_end(self, source: AudioSource, reason: StreamEndReason) -> None:
         # A looping track is about to play again, so keep its download around.
@@ -224,10 +294,14 @@ class GroupCall:
         :raises GroupCallNotFound: no voice chat is running in that chat.
         """
         t0 = time.perf_counter()
+        await self._reconnect.wait()
         async with self._lock:
+            if self._closed or self._leaving:
+                raise NotJoined("This call has closed. Create a new GroupCall to join again.")
             if self._joined.is_set():
                 raise AlreadyJoined(f"Already joined the voice chat in {self._chat_id!r}")
-            await ensure_user_session(self.client)
+            me = await self._adapter.ensure_user_session()
+            self._self_id = getattr(me, "id", None)
             self._chat_id = chat_id
             effective_join_as = join_as if join_as is not None else self.config.default_join_as
             self._invite_hash = invite_hash
@@ -267,8 +341,7 @@ class GroupCall:
                     if active_prepare is None:
                         active_prepare = asyncio.create_task(active_transport.prepare())
                     self._discovered, active_payload = await asyncio.gather(
-                        discover_group_call(
-                            self.client,
+                        self._adapter.discover_call(
                             chat_id,
                             auto_start=effective_auto_start,
                             start_scheduled=effective_start_scheduled,
@@ -280,8 +353,8 @@ class GroupCall:
                     )
                     assert self._discovered is not None
                     self._join_as = (
-                        await resolve_join_as_peer(
-                            self.client, self._discovered.peer, effective_join_as
+                        await self._adapter.resolve_join_as_peer(
+                            self._discovered.peer, effective_join_as
                         )
                         if effective_join_as is not None
                         else None
@@ -294,9 +367,10 @@ class GroupCall:
                     err_text = str(exc).upper()
                     if isinstance(exc, TelegramCallError) and any(
                         token in err_text
-                        for token in ("GROUPCALL_INVALID", "GROUPCALL_JOIN_MISSING")
+                        for token in ("GROUPCALL_INVALID", "GROUPCALL_JOIN_MISSING", "MIGRATE")
                     ):
                         invalidate_discovered_call(self.client, chat_id)
+                        self._adapter.invalidate_cache(chat_id)
                         await _discover_and_connect(force_refresh=True)
                     elif self.config.auto_join_chat and (
                         isinstance(exc, NotInGroup)
@@ -311,14 +385,18 @@ class GroupCall:
                     ):
                         invalidate_verified_chat(self.client, chat_id)
                         invalidate_discovered_call(self.client, chat_id)
-                        if not await ensure_assistant_in_chat(
-                            self.client, chat_id, bot=self._bot, force_check=True
+                        self._adapter.invalidate_cache(chat_id)
+                        if not await self._adapter.ensure_assistant_in_chat(
+                            chat_id, bot=self._bot, force_check=True
                         ):
                             raise
                         await _discover_and_connect(force_refresh=True)
                     else:
                         raise
             except BaseException:
+                self._joined.clear()
+                self._discovered = None
+                self._adapter.invalidate_cache(chat_id)
                 if not prepare_task.done():
                     prepare_task.cancel()
                     with contextlib.suppress(BaseException):
@@ -356,7 +434,7 @@ class GroupCall:
             if payload is None:
                 payload = await transport.prepare()
             dump_signaling(logger, "join payload", payload.to_json())
-            result = await self._signaling.join(
+            result = await self._adapter.join_group_call(
                 self._discovered.input_call,
                 params_json=payload.to_data_json(),
                 join_as=self._join_as,
@@ -371,6 +449,7 @@ class GroupCall:
                     "over WebRTC. See PROTOCOL.md §7."
                 )
             await transport.connect(response)
+            self._listeners.clear()
         except BaseException:
             self._transport = None
             await transport.close()
@@ -378,35 +457,39 @@ class GroupCall:
 
     async def leave(self, *, reason: DisconnectReason = DisconnectReason.REQUESTED) -> None:
         """Stop playback, tell Telegram we left, and release every resource."""
-        if self._leaving:
+        if self._leaving or self._closed:
             return
         self._leaving = True
         try:
             self._cancel_auto_leave()
             await self._reconnect.cancel()
             await self._stop_keepalive()
-            self._unsubscribe_updates()
-            with contextlib.suppress(Exception):
-                await self.player.stop()
-            await self.player.close()
+            async with self._lock:
+                await self._stop_keepalive()
+                self._unsubscribe_updates()
+                with contextlib.suppress(Exception):
+                    await self.player.stop()
+                await self.player.close()
 
-            transport, self._transport = self._transport, None
-            source = transport.ssrc if transport is not None else None
-            if transport is not None:
-                await transport.close()
-            self._track.stop()
-            if self._video_track is not None:
-                self._video_track.stop()
+                transport, self._transport = self._transport, None
+                source = transport.ssrc if transport is not None else None
+                if transport is not None:
+                    await transport.close()
+                self._track.stop()
+                if self._video_track is not None:
+                    self._video_track.stop()
 
-            if self._discovered is not None and source is not None and self._joined.is_set():
-                try:
-                    await self._signaling.leave(self._discovered.input_call, source)
-                except TelegramCallError as exc:
-                    logger.warning("phone.leaveGroupCall failed (ignoring): %s", exc)
-            self._joined.clear()
-            self._downloader.cleanup()
-            if reason in (DisconnectReason.CALL_ENDED, DisconnectReason.KICKED) and self._chat_id is not None:
-                invalidate_discovered_call(self.client, self._chat_id)
+                if self._discovered is not None and source is not None and self._joined.is_set():
+                    try:
+                        await self._adapter.leave_group_call(self._discovered.input_call, source)
+                    except TelegramCallError as exc:
+                        logger.warning("phone.leaveGroupCall failed (ignoring): %s", exc)
+                self._joined.clear()
+                self._downloader.cleanup()
+                if self._chat_id is not None:
+                    invalidate_discovered_call(self.client, self._chat_id)
+                    self._adapter.invalidate_cache(self._chat_id)
+                self._closed = True
         finally:
             self._leaving = False
         await self._fire_disconnect(reason)
@@ -448,23 +531,26 @@ class GroupCall:
         :returns: ``(track, started_now)`` — ``started_now`` is ``False`` when it queued.
         """
         # A Telegram message/voice/audio has to be fetched before FFmpeg can see it.
+        downloaded = None
         if is_telegram_media(source):
-            source = await self._downloader.resolve(source)
+            downloaded = source = await self._downloader.resolve(source)
 
-        if (
-            not self._joined.is_set()
-            and not video
-            and source is not None
-            and (chat_id is not None or self._chat_id is not None)
-            and self.config.auto_join
-        ):
-            # Overlap source resolution (e.g. JioSaavn/YouTube lookup) with VC join RTT.
-            _, source = await asyncio.gather(
-                self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start),
-                self.player._resolve_source(source),
-            )
-        else:
+        video_source = source
+        try:
+            if (
+                not self._joined.is_set()
+                and source is not None
+                and (chat_id is not None or self._chat_id is not None)
+                and self.config.auto_join
+            ):
+                source = await self.player._resolve_source(source)
+                if video:
+                    video_source = await self.player._resolve_video_source(video_source)
             await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
+        except BaseException:
+            if downloaded is not None:
+                self._downloader.release(downloaded)
+            raise
         self._cancel_auto_leave()
 
         if self.player.state.is_active and not force:
@@ -474,16 +560,22 @@ class GroupCall:
             return track, False
         if video:
             try:
-                track, _ = await asyncio.gather(
+                results = await asyncio.gather(
                     self.player.play(source),
-                    self.player.play_video(source, quality=video_quality),
+                    self.player.play_video(video_source, quality=video_quality),
+                    return_exceptions=True,
                 )
+                audio_result, video_result = results
+                if isinstance(audio_result, BaseException):
+                    raise audio_result
+                if isinstance(video_result, BaseException):
+                    raise video_result
             except BaseException:
                 with contextlib.suppress(Exception):
                     await self.player.stop(clear_queue=False)
                 raise
             await self._sync_video_state(stopped=False, paused=False)
-            return track, True
+            return audio_result, True
         return await self.player.play(source), True
 
     async def add(
@@ -507,7 +599,7 @@ class GroupCall:
         if not self._joined.is_set() or self._discovered is None:
             return
         with contextlib.suppress(TelegramCallError, Exception):
-            await self._signaling.edit_participant(
+            await self._adapter.edit_group_call_participant(
                 self._discovered.input_call,
                 participant=self._join_as,
                 video_stopped=stopped,
@@ -535,6 +627,8 @@ class GroupCall:
             raise NotJoined("No video track — construct GroupCall with a video-capable config.")
         if is_telegram_media(source):
             source = await self._downloader.resolve(source)
+        if not self._joined.is_set():
+            source = await self.player._resolve_video_source(source)
         await self._ensure_joined(chat_id, join_as=join_as, auto_start=auto_start)
         await self.player.play_video(source, quality=quality)
         await self._sync_video_state(stopped=False, paused=False)
@@ -598,7 +692,11 @@ class GroupCall:
         if not self.config.auto_join:
             raise NotJoined("auto_join is disabled; call await join(chat_id) first.")
         logger.info("Auto-joining the voice chat in %s", target)
-        await self.join(target, join_as=join_as, auto_start=auto_start)
+        try:
+            await self.join(target, join_as=join_as, auto_start=auto_start)
+        except AlreadyJoined:
+            if not self.is_connected or self._chat_id != target:
+                raise
 
     async def pause(self) -> None:
         self._require_joined()
@@ -770,7 +868,7 @@ class GroupCall:
         if server_side:
             self._require_joined()
             assert self._discovered is not None
-            await self._signaling.edit_participant(
+            await self._adapter.edit_group_call_participant(
                 self._discovered.input_call,
                 participant=self._join_as,
                 volume=telegram_volume(percent),
@@ -780,7 +878,7 @@ class GroupCall:
         """Server-side mute/unmute of our own participant."""
         self._require_joined()
         assert self._discovered is not None
-        await self._signaling.edit_participant(
+        await self._adapter.edit_group_call_participant(
             self._discovered.input_call, participant=self._join_as, muted=muted
         )
 
@@ -827,7 +925,7 @@ class GroupCall:
 
     def _cancel_auto_leave(self) -> None:
         task, self._auto_leave_task = self._auto_leave_task, None
-        if task is not None and not task.done():
+        if task is not None and not task.done() and task is not asyncio.current_task():
             task.cancel()
 
     async def _auto_leave_after_delay(self) -> None:
@@ -865,20 +963,34 @@ class GroupCall:
         try:
             while True:
                 await asyncio.sleep(interval)
-                if self._transport is None or self._discovered is None:
+                transport, discovered = self._transport, self._discovered
+                if transport is None or discovered is None:
                     continue
+                if transport.ice_state in {"closed", "failed"} or transport.dtls_state in {
+                    "closed",
+                    "failed",
+                }:
+                    logger.warning("WebRTC transport disconnected")
+                    await self._handle_drop(DisconnectReason.TRANSPORT_FAILED)
+                    return
                 try:
                     t_ping = time.perf_counter()
-                    alive = await self._signaling.check(
-                        self._discovered.input_call, [self._transport.ssrc]
+                    alive = await self._adapter.check_group_call(
+                        discovered.input_call, [transport.ssrc]
                     )
                     self._ping_ms = round((time.perf_counter() - t_ping) * 1000.0, 2)
                 except TelegramCallError as exc:
+                    err_up = str(exc).upper()
+                    if any(t in err_up for t in ("GROUPCALL_FORBIDDEN", "GROUPCALL_INVALID", "MIGRATE")):
+                        logger.warning("Terminal call error during keepalive (%s); resetting call state", exc)
+                        reason = DisconnectReason.KICKED if "FORBIDDEN" in err_up else DisconnectReason.CALL_ENDED
+                        await self.leave(reason=reason)
+                        return
                     logger.warning("Keepalive failed: %s", exc)
                     misses += 1
                 else:
-                    misses = 0 if self._transport.ssrc in alive else misses + 1
-                await self._transport.refresh_stats()
+                    misses = 0 if transport.ssrc in alive else misses + 1
+                await transport.refresh_stats()
                 if misses >= 2:
                     logger.error("SFU no longer knows our source; reconnecting")
                     await self._handle_drop(DisconnectReason.SFU_TIMEOUT)
@@ -892,15 +1004,13 @@ class GroupCall:
     def _subscribe_updates(self) -> None:
         if self._discovered is None:
             return
-        self._router = GroupCallUpdateRouter.for_client(self.client)
-        self._router.subscribe(getattr(self._discovered.input_call, "id", None), self._on_update)
+        self._adapter.subscribe_updates(getattr(self._discovered.input_call, "id", None), self._on_update)
 
     def _unsubscribe_updates(self) -> None:
-        if self._router is not None and self._discovered is not None:
-            self._router.unsubscribe(
+        if self._discovered is not None:
+            self._adapter.unsubscribe_updates(
                 getattr(self._discovered.input_call, "id", None), self._on_update
             )
-            self._router = None
 
     async def _on_update(self, event: CallUpdateEvent) -> None:
         if event.kind == "discarded":
@@ -915,6 +1025,8 @@ class GroupCall:
         elif event.kind == "participants":
             await self._check_self_participant(event)
             participants = event.extra.get("participants", [])
+            if self.config.auto_pause_when_empty and participants:
+                await self._maybe_auto_pause_when_empty(participants)
             for handler in self._participant_handlers:
                 try:
                     result = handler(self, participants)
@@ -923,8 +1035,55 @@ class GroupCall:
                 except Exception:
                     logger.exception("on_participant_update handler failed")
 
+    async def _maybe_auto_pause_when_empty(self, participants: list[Any]) -> None:
+        """Optionally pause playback if all other participants left, and resume on rejoin."""
+        listener_left = False
+        for p in participants:
+            peer = getattr(p, "peer", None)
+            if self._is_self_peer(peer):
+                continue
+            key = self._peer_key(peer)
+            if key is None:
+                continue
+            if getattr(p, "left", False):
+                listener_left = True
+                self._listeners.discard(key)
+            else:
+                self._listeners.add(key)
+        if self._listeners and self._auto_paused_empty and self.is_paused:
+            logger.info("Participant joined — auto-resuming playback")
+            await self.resume()
+            self._auto_paused_empty = False
+        elif listener_left and not self._listeners and self.is_playing:
+            # Participant updates are deltas. Verify an empty set against Telegram
+            # when we have a call, since some listeners may predate our subscription.
+            if self._discovered is not None:
+                try:
+                    snapshot = await self.get_participants(limit=100)
+                except (TelegramCallError, NotJoined):
+                    return
+                own_keys = {
+                    ("user", self._self_id),
+                    self._peer_key(self._join_as),
+                }
+                if any(
+                    (p.get("peer_type", "user"), p.get("peer_id", p.get("user_id")))
+                    not in own_keys for p in snapshot
+                ) or self._listeners or not self.is_playing:
+                    return
+            logger.info("No active listeners in call — auto-pausing playback")
+            await self.pause()
+            self._auto_paused_empty = True
+
+    @staticmethod
+    def _peer_key(peer: Any) -> tuple[str, int] | None:
+        for kind in ("user", "channel", "chat"):
+            if (peer_id := getattr(peer, f"{kind}_id", None)) is not None:
+                return kind, int(peer_id)
+        return None
+
     def _is_self_peer(self, peer: Any) -> bool:
-        me_id = getattr(getattr(self.client, "me", None), "id", None)
+        me_id = self._self_id or getattr(getattr(self.client, "me", None), "id", None)
         if peer is None:
             return False
         if me_id is not None and getattr(peer, "user_id", None) == me_id:
@@ -957,42 +1116,43 @@ class GroupCall:
 
     async def _handle_drop(self, reason: DisconnectReason) -> None:
         """The media path died. Reconnect if configured, otherwise leave."""
-        if self._leaving:
-            return
-        transport, self._transport = self._transport, None
-        if transport is not None:
-            await transport.close()
         if not self.config.auto_reconnect:
             await self.leave(reason=reason)
             return
-        self._joined.clear()
+        async with self._lock:
+            if self._leaving or self._closed or self.is_reconnecting:
+                return
+            if self._keepalive_task is asyncio.current_task():
+                self._keepalive_task = None
+            self._joined.clear()
+            self._unsubscribe_updates()
+            transport, self._transport = self._transport, None
+            self._reconnect.start()
+            if transport is not None:
+                await transport.close()
+            if self._leaving:
+                return
         await self._fire_disconnect(reason)
-        self._reconnect.start()
 
     async def _reconnect_once(self) -> None:
         """One reconnect attempt: rediscover (the call id may have changed) and rejoin."""
-        if self._chat_id is None:
-            raise AytgcallsError("Cannot reconnect: no chat id recorded")
-        old_call_id = getattr(getattr(self._discovered, "input_call", None), "id", None)
-        self._discovered = await discover_group_call(
-            self.client,
-            self._chat_id,
-            auto_start=self.config.auto_start,
-            start_scheduled=self.config.start_scheduled,
-            force_refresh=True,
-        )
-        new_call_id = getattr(self._discovered.input_call, "id", None)
-        await self._connect()
-        self._joined.set()
-        if new_call_id != old_call_id:
-            if self._router is not None and old_call_id is not None:
-                self._router.unsubscribe(old_call_id, self._on_update)
-            self._subscribe_updates()
-        self._start_keepalive()
-        if self.is_playing_video:
-            await self._sync_video_state(
-                stopped=False, paused=self._video_track.is_paused
+        async with self._lock:
+            if self._chat_id is None:
+                raise AytgcallsError("Cannot reconnect: no chat id recorded")
+            self._discovered = await self._adapter.discover_call(
+                self._chat_id,
+                auto_start=self.config.auto_start,
+                start_scheduled=self.config.start_scheduled,
+                force_refresh=True,
             )
+            await self._connect()
+            self._joined.set()
+            self._subscribe_updates()
+            self._start_keepalive()
+            if self.is_playing_video:
+                await self._sync_video_state(
+                    stopped=False, paused=self._video_track.is_paused
+                )
         logger.info("Rejoined voice chat in %s", self._chat_id)
         if self.player.playback_state in (PlaybackState.PLAYING, PlaybackState.PAUSED):
             logger.info("Playback continues on the new transport")
@@ -1007,7 +1167,7 @@ class GroupCall:
         self._require_joined()
         assert self._discovered is not None and self._transport is not None
         t0 = time.perf_counter()
-        await self._signaling.check(self._discovered.input_call, [self._transport.ssrc])
+        await self._adapter.check_group_call(self._discovered.input_call, [self._transport.ssrc])
         self._ping_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         return self._ping_ms
 
@@ -1025,7 +1185,7 @@ class GroupCall:
         """
         self._require_joined()
         assert self._discovered is not None
-        return await self._signaling.get_participants(
+        return await self._adapter.get_participants(
             self._discovered.input_call, limit=limit
         )
 
@@ -1033,13 +1193,13 @@ class GroupCall:
         """Rename the voice chat / channel live stream (requires admin rights)."""
         self._require_joined()
         assert self._discovered is not None
-        await self._signaling.set_title(self._discovered.input_call, title)
+        await self._adapter.set_title(self._discovered.input_call, title)
 
     async def raise_hand(self, raised: bool = True) -> None:
         """Raise or lower our hand in the voice chat."""
         self._require_joined()
         assert self._discovered is not None
-        await self._signaling.edit_participant(
+        await self._adapter.edit_group_call_participant(
             self._discovered.input_call, participant=self._join_as, raise_hand=raised
         )
 
@@ -1050,11 +1210,11 @@ class GroupCall:
         self._require_joined()
         assert self._discovered is not None
         peer = (
-            await resolve_join_as_peer(self.client, self._discovered.peer, send_as)
+            await self._adapter.resolve_join_as_peer(self._discovered.peer, send_as)
             if send_as is not None
             else self._join_as
         )
-        return await self._signaling.send_message(
+        return await self._adapter.send_call_message(
             self._discovered.input_call,
             text,
             send_as=peer,
@@ -1065,7 +1225,7 @@ class GroupCall:
         """Export an invite link for the active voice chat or channel live stream."""
         self._require_joined()
         assert self._discovered is not None
-        return await self._signaling.export_invite(
+        return await self._adapter.export_invite(
             self._discovered.input_call, can_self_unmute=can_self_unmute
         )
 
@@ -1075,7 +1235,7 @@ class GroupCall:
         """Start or stop Telegram server-side recording (admin only)."""
         self._require_joined()
         assert self._discovered is not None
-        return await self._signaling.toggle_recording(
+        return await self._adapter.toggle_recording(
             self._discovered.input_call, start=start, video=video, title=title
         )
 
@@ -1089,7 +1249,7 @@ class GroupCall:
         """Toggle voice chat / live stream settings (join_muted, live chat messages)."""
         self._require_joined()
         assert self._discovered is not None
-        return await self._signaling.toggle_settings(
+        return await self._adapter.toggle_settings(
             self._discovered.input_call,
             join_muted=join_muted,
             messages_enabled=messages_enabled,
@@ -1101,14 +1261,14 @@ class GroupCall:
         self._require_joined()
         assert self._discovered is not None
         input_call = self._discovered.input_call
-        await self._signaling.discard(input_call)
+        await self._adapter.discard_group_call(input_call)
         await self.leave(reason=DisconnectReason.CALL_ENDED)
 
     async def get_join_as_peers(self) -> list[Any]:
         """Return peers (user or channels) this account can join as in this chat."""
         self._require_joined()
         assert self._discovered is not None
-        res = await self._signaling.get_join_as_peers(self._discovered.peer)
+        res = await self._adapter.get_join_as_peers(self._discovered.peer)
         return list(getattr(res, "peers", []) or [])
 
     def debug_snapshot(self) -> str:

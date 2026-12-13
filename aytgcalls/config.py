@@ -12,7 +12,9 @@ from dataclasses import dataclass, field, fields
 from typing import Any
 
 from .exceptions import FFmpegNotInstalled
-from .types import FRAME_MS
+from .types import FRAME_MS, AudioQuality
+
+DEFAULT_YOUTUBE_BACKENDS = ("yt_fast", "aytube", "youtube_music", "yt_dlp")
 
 __all__ = [
     "TelegramCredentials",
@@ -183,6 +185,25 @@ class CallConfig:
     reconnect_jitter: float = 0.3
 
     debug_signaling: bool = field(default_factory=lambda: env_flag("AYTGCALLS_DEBUG"))
+    #: Optional AudioQuality preset; when set, sets ``opus_bitrate``.
+    audio_quality: AudioQuality | str | None = None
+    #: Maximum concurrent active voice chats (0 = unlimited).
+    max_concurrent_calls: int = 0
+    #: Maximum pending tracks allowed per chat queue (0 = unlimited).
+    max_queue_size: int = 0
+    #: Seconds without PCM data before FFmpeg watchdog skips to the next track (0 = off).
+    stall_timeout: float = 3.5
+    #: Lookahead window (seconds before track end) to pre-resolve ``queue[0]``.
+    lookahead_seconds: float = 15.0
+    #: Automatically pause playback when the voice chat has no active listeners.
+    auto_pause_when_empty: bool = False
+    #: Default fallback extractor order by scheme/prefix.
+    extractor_fallbacks: dict[str, tuple[str, ...]] = field(
+        default_factory=lambda: {
+            "yt:": DEFAULT_YOUTUBE_BACKENDS,
+            "saavn:": ("saavn",),
+        }
+    )
 
     @classmethod
     def from_env(cls, **overrides: Any) -> CallConfig:
@@ -211,6 +232,11 @@ class CallConfig:
         return cls(**env_map)
 
     def __post_init__(self) -> None:
+        if self.audio_quality is not None:
+            resolved = AudioQuality.from_any(self.audio_quality)
+            self.audio_quality = resolved
+            if self.opus_bitrate == 96_000:
+                self.opus_bitrate = resolved.bitrate
         if self.buffer_ms < FRAME_MS * 2:
             raise ValueError(f"buffer_ms must be at least {FRAME_MS * 2}")
         if self.prefetch_ms > self.buffer_ms:
@@ -219,6 +245,14 @@ class CallConfig:
             raise ValueError("volume must be between 0 and 200")
         if not 6_000 <= self.opus_bitrate <= 510_000:
             raise ValueError("opus_bitrate must be between 6000 and 510000")
+        if self.max_concurrent_calls < 0:
+            raise ValueError("max_concurrent_calls must be >= 0")
+        if self.max_queue_size < 0:
+            raise ValueError("max_queue_size must be >= 0")
+        if self.stall_timeout < 0:
+            raise ValueError("stall_timeout must be >= 0")
+        if self.lookahead_seconds < 0:
+            raise ValueError("lookahead_seconds must be >= 0")
 
     def resolve_ffmpeg(self) -> str:
         """Return an absolute path to the ffmpeg binary or raise :class:`FFmpegNotInstalled`."""

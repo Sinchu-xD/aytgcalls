@@ -62,7 +62,7 @@ class ReconnectManager:
 
     @property
     def is_running(self) -> bool:
-        return self._running
+        return self._running or (self._task is not None and not self._task.done())
 
     def start(self) -> asyncio.Task[None]:
         """Kick off reconnection in the background (no-op if already running)."""
@@ -70,6 +70,12 @@ class ReconnectManager:
             return self._task
         self._task = asyncio.ensure_future(self.run())
         return self._task
+
+    async def wait(self) -> None:
+        """Wait for background reconnect without letting this caller cancel it."""
+        task = self._task
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            await asyncio.shield(task)
 
     async def run(self) -> None:
         """Retry ``connect`` until success or exhaustion."""
@@ -107,7 +113,7 @@ class ReconnectManager:
 
     async def cancel(self) -> None:
         task, self._task = self._task, None
-        if task is not None and not task.done():
+        if task is not None and not task.done() and task is not asyncio.current_task():
             task.cancel()
             try:
                 await task

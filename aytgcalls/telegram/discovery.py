@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from ..exceptions import GroupCallNotFound, NotInGroup, TelegramCallError
 from ..logger import get_logger
-from .client import import_pyrogram
+from .client import import_pyrogram_family
 
 if TYPE_CHECKING:
     from pyrogram import Client
@@ -109,21 +109,29 @@ async def _get_assistant_id(assistant: Client) -> int | None:
     return None
 
 
-async def _export_invite_link(bot: Client, chat_id: int | str, cached_chat: Any = None) -> str | None:
+def bot_api_client(bot: Any) -> Any:
+    """Accept a bot object or the python-telegram-bot Application that owns it."""
+    if bot is None or callable(getattr(bot, "get_chat", None)):
+        return bot
+    return getattr(bot, "bot", bot)
+
+
+async def _export_invite_link(bot: Any, chat_id: int | str, cached_chat: Any = None) -> str | None:
     existing = getattr(cached_chat, "invite_link", None)
     if existing:
         return str(existing)
-    export_fn = getattr(bot, "export_chat_invite_link", None)
-    if callable(export_fn):
-        with contextlib.suppress(Exception):
-            link = await export_fn(chat_id)
-            if link:
-                return str(link)
     create_fn = getattr(bot, "create_chat_invite_link", None)
     if callable(create_fn):
         with contextlib.suppress(Exception):
             created = await create_fn(chat_id)
             link = getattr(created, "invite_link", None)
+            if link:
+                return str(link)
+    # Support older helpers with only the primary invite API.
+    export_fn = getattr(bot, "export_chat_invite_link", None)
+    if callable(export_fn):
+        with contextlib.suppress(Exception):
+            link = await export_fn(chat_id)
             if link:
                 return str(link)
     return None
@@ -141,7 +149,7 @@ async def _join_via_target(
     try:
         await assistant.join_chat(target)
         _mark_verified_chat(assistant, chat_id)
-        logger.info("Assistant auto-joined %s via %s", chat_id, target)
+        logger.info("Assistant auto-joined %s", chat_id)
         return True
     except Exception as exc:
         tag = _error_tag(exc)
@@ -170,7 +178,7 @@ async def ensure_assistant_in_chat(
     assistant: Client,
     chat_id: int | str,
     *,
-    bot: Client | None = None,
+    bot: Any = None,
     force_check: bool = False,
 ) -> bool:
     """Ensure ``assistant`` is a member of ``chat_id`` (group, supergroup, or channel).
@@ -182,6 +190,7 @@ async def ensure_assistant_in_chat(
         (or if this minimal client mock has no ``join_chat`` / ``get_chat_member`` methods).
     :raises NotInGroup: assistant cannot join (banned, missing bot invite rights, etc.).
     """
+    bot = bot_api_client(bot)
     cache_key = (id(assistant), chat_id)
     if not force_check and cache_key in _VERIFIED_CHATS:
         return False
@@ -327,13 +336,15 @@ class DiscoveredCall:
         return f"<GroupCall chat={self.chat_id} participants={self.participants_count}>"
 
 
-async def resolve_join_as_peer(client: Client, target_peer: Any, join_as: Any) -> Any:
+async def resolve_join_as_peer(
+    client: Client, target_peer: Any, join_as: Any, *, library: Any = None,
+) -> Any:
     """Resolve ``join_as`` into a Telegram ``InputPeer`` for group or channel calls.
 
     Accepts ``None``/``"self"``, ``"channel"`` (join as the channel itself when
     ``target_peer`` is a channel), an ``@username`` / numeric ID, or a raw ``InputPeer``.
     """
-    pyrogram = import_pyrogram()
+    pyrogram = library or import_pyrogram_family(client)
     raw = pyrogram.raw
     if join_as is None or join_as == "self":
         return raw.types.InputPeerSelf()
@@ -348,11 +359,23 @@ async def resolve_join_as_peer(client: Client, target_peer: Any, join_as: Any) -
 
 def _to_bot_api_channel_id(raw_id: int) -> int:
     """Convert an MTProto bare channel ID to a full ``-100...`` chat ID."""
-    return raw_id if raw_id < 0 else int(f"-100{raw_id}")
+    return raw_id if raw_id < 0 else -1_000_000_000_000 - raw_id
+
+
+async def _get_linked_chat_id(helper: Any, chat_id: int | str) -> int | None:
+    get_chat = getattr(helper, "get_chat", None)
+    if callable(get_chat):
+        with contextlib.suppress(Exception):
+            chat = await get_chat(chat_id)
+            linked = getattr(chat, "linked_chat", None)
+            linked_id = getattr(linked, "id", None) or getattr(chat, "linked_chat_id", None)
+            if linked_id is not None:
+                return int(linked_id)
+    return None
 
 
 async def resolve_linked_chat(
-    client: Client, chat_id: int | str, *, bot: Client | None = None
+    client: Client, chat_id: int | str, *, bot: Any = None, library: Any = None,
 ) -> int:
     """Resolve the linked channel (or linked discussion group) ID for ``chat_id``.
 
@@ -363,19 +386,12 @@ async def resolve_linked_chat(
     :raises NotInGroup: ``chat_id`` cannot be resolved by this client or bot.
     :raises GroupCallNotFound: ``chat_id`` has no linked channel or discussion group.
     """
-    pyrogram = import_pyrogram()
+    for helper in (bot_api_client(bot), client):
+        if (linked_id := await _get_linked_chat_id(helper, chat_id)) is not None:
+            return linked_id
+
+    pyrogram = library or import_pyrogram_family(client)
     raw, errors = pyrogram.raw, pyrogram.errors
-
-    for helper in (bot, client):
-        get_chat = getattr(helper, "get_chat", None) if helper is not None else None
-        if callable(get_chat):
-            with contextlib.suppress(Exception):
-                chat = await get_chat(chat_id)
-                linked = getattr(chat, "linked_chat", None)
-                linked_obj_id = getattr(linked, "id", None)
-                if linked_obj_id is not None:
-                    return int(linked_obj_id)
-
     try:
         peer = await client.resolve_peer(chat_id)
     except errors.RPCError as exc:
@@ -414,6 +430,7 @@ async def discover_group_call(
     title: str | None = None,
     enrich: bool = True,
     force_refresh: bool = False,
+    library: Any = None,
 ) -> DiscoveredCall:
     """Resolve ``chat_id`` (group, supergroup, or channel) and return its active :class:`DiscoveredCall`.
 
@@ -428,7 +445,7 @@ async def discover_group_call(
         cached = call_cache.get(chat_id)
         if cached is not None:
             return cached
-    pyrogram = import_pyrogram()
+    pyrogram = library or import_pyrogram_family(client)
     raw, errors = pyrogram.raw, pyrogram.errors
 
     try:

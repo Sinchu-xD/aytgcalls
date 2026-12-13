@@ -8,6 +8,7 @@ Falls back to ``YouTubeMusic`` (yt-dlp) if needed.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import shutil
@@ -54,6 +55,7 @@ _YT_DOMAINS: frozenset[str] = frozenset(
         "jiosaavn.com", "www.jiosaavn.com", "saavn.com", "www.saavn.com",
     }
 )
+_YOUTUBE_HOSTS = frozenset({"youtube.com", "m.youtube.com", "youtu.be", "youtube-nocookie.com"})
 
 
 def _cookie_path() -> str | None:
@@ -67,7 +69,6 @@ def _cookie_path() -> str | None:
         os.path.expanduser("~/.config/aytube/cookies_file"),
         os.path.expanduser("~/.config/aytube/cookies.txt"),
         os.path.join(tempfile.gettempdir(), "aytgcalls_cookies.txt"),
-        "/home/ubuntu/YouTubeMusic/cookies.txt",
     ]
     for path in candidates:
         if path and os.path.isfile(path) and os.path.getsize(path) > 0:
@@ -85,11 +86,8 @@ def AYTUBE_AVAILABLE() -> bool:
 
 
 def _find_ytdlp() -> str | None:
-    found = shutil.which("yt-dlp")
-    if found:
-        return found
     sibling = os.path.join(os.path.dirname(sys.executable), "yt-dlp")
-    return sibling if os.path.isfile(sibling) else None
+    return sibling if os.path.isfile(sibling) else shutil.which("yt-dlp")
 
 
 def _js_runtime_args() -> list[str]:
@@ -121,6 +119,7 @@ async def _ytdlp_cli_extract(
     if cookies:
         base_cmd += ["--cookies", cookies]
     base_cmd.append(target)
+    proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
             *base_cmd,
@@ -137,6 +136,11 @@ async def _ytdlp_cli_extract(
                 return lines[0], None
     except Exception as exc:
         logger.debug("yt-dlp CLI extraction failed for %r: %s", target, exc)
+    finally:
+        if proc is not None and proc.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                proc.kill()
+            await proc.communicate()
     return None, None
 
 
@@ -149,18 +153,22 @@ def YOUTUBE_MUSIC_AVAILABLE() -> bool:
         return _find_ytdlp() is not None
 
 
-def is_youtube_url(url: str) -> bool:
-    """Return True if the URL looks like a site aytube or YouTubeMusic can handle."""
+def _hostname(url: str) -> str:
     try:
-        host = urlparse(url).netloc.lower()
-        host = host.split(":")[0].removeprefix("www.")
-        return host in _YT_DOMAINS
-    except Exception:
-        return False
+        return (urlparse(url).hostname or "").lower().removeprefix("www.")
+    except ValueError:
+        return ""
 
 
-#: Backward-compatible alias for the player module.
-is_ytdlp_url = is_youtube_url
+def is_youtube_url(url: str) -> bool:
+    """Return whether the URL belongs to a YouTube host."""
+    return _hostname(url) in _YOUTUBE_HOSTS
+
+
+def is_ytdlp_url(url: str) -> bool:
+    """Return whether the URL belongs to a supported extractor host."""
+    host = _hostname(url)
+    return host in _YT_DOMAINS or f"www.{host}" in _YT_DOMAINS
 
 
 def is_youtube_query(source: str) -> bool:
@@ -177,17 +185,20 @@ async def resolve_aytube(
     audio_only: bool = True,
     cache_ttl: float | None = None,
     include_title: bool = True,
+    use_fast: bool = True,
 ) -> AudioSource | None:
     """Extract a direct stream using the fast Innertube/Node solver or ``aytube`` (with TTL cache)."""
-    cache_key = f"aytube:{int(audio_only)}:{url}"
+    cache_key = f"aytube:{int(use_fast)}:{int(audio_only)}:{url}"
     cache = get_resolution_cache()
     if (cached := cache.get(cache_key)) is not None:
         return cached
 
     cookies = _cookie_path()
-    fast_res = await fast_youtube_extract(
-        url, audio_only=audio_only, cookies_file=cookies, include_title=include_title
-    )
+    fast_res = None
+    if use_fast:
+        fast_res = await fast_youtube_extract(
+            url, audio_only=audio_only, cookies_file=cookies, include_title=include_title
+        )
     if fast_res is not None:
         fast_url, fast_title = fast_res
         parsed_fast = urlparse(fast_url)
@@ -243,11 +254,13 @@ async def _finish_search_hit(
     *,
     audio_only: bool,
     cache_ttl: float | None,
+    use_fallbacks: bool = True,
 ) -> AudioSource | None:
     source = await resolve_aytube(
-        url, audio_only=audio_only, cache_ttl=cache_ttl, include_title=(not title)
+        url, audio_only=audio_only, cache_ttl=cache_ttl, include_title=(not title),
+        use_fast=use_fallbacks,
     )
-    if source is None:
+    if source is None and use_fallbacks:
         source = await resolve_url(url, audio_only=audio_only, cache_ttl=cache_ttl)
     if source is not None and title and not source.title:
         from dataclasses import replace
@@ -257,7 +270,8 @@ async def _finish_search_hit(
 
 
 async def search_aytube(
-    query: str, *, audio_only: bool = True, cache_ttl: float | None = None
+    query: str, *, audio_only: bool = True, cache_ttl: float | None = None,
+    use_fallbacks: bool = True,
 ) -> AudioSource | None:
     """Search YouTube via fast Innertube (or ``aytube`` fallback) and resolve the top result."""
     clean_query = query
@@ -266,12 +280,12 @@ async def search_aytube(
             clean_query = clean_query[len(prefix):].strip()
             break
 
-    cache_key = f"ytsearch:{int(audio_only)}:{clean_query.lower()}"
+    cache_key = f"ytsearch:{int(use_fallbacks)}:{int(audio_only)}:{clean_query.lower()}"
     cache = get_resolution_cache()
     if (cached := cache.get(cache_key)) is not None:
         return cached
 
-    fast_hit = await fast_youtube_search(clean_query)
+    fast_hit = await fast_youtube_search(clean_query) if use_fallbacks else None
     if fast_hit is not None:
         _, url, title = fast_hit
         source = await _finish_search_hit(url, title, audio_only=audio_only, cache_ttl=cache_ttl)
@@ -289,13 +303,18 @@ async def search_aytube(
                 top = results[0]
                 url = top.get("url") or f"https://www.youtube.com/watch?v={top.get('video_id')}"
                 title = top.get("title")
-                source = await _finish_search_hit(url, title, audio_only=audio_only, cache_ttl=cache_ttl)
+                source = await _finish_search_hit(
+                    url, title, audio_only=audio_only, cache_ttl=cache_ttl,
+                    use_fallbacks=use_fallbacks,
+                )
                 if source is not None:
                     cache.put(cache_key, source, ttl=cache_ttl)
                     return source
         except Exception as exc:
             logger.warning("aytube search failed for %r: %s", clean_query, exc)
 
+    if not use_fallbacks:
+        return None
     direct_url, title = await _ytdlp_cli_extract(
         f"ytsearch1:{clean_query}", audio_only=audio_only, cookies=_cookie_path()
     )
@@ -305,6 +324,21 @@ async def search_aytube(
         )
         cache.put(cache_key, source, ttl=cache_ttl)
         return source
+    return None
+
+
+async def _youtube_music_url(url: str, cookies: str | None) -> str | None:
+    try:
+        from YouTubeMusic import get_stream
+
+        direct_url: str | None = await get_stream(url, cookies)
+    except ImportError:
+        return None
+    except Exception as exc:
+        logger.debug("YouTubeMusic could not resolve %r: %s", url, exc)
+        return None
+    if direct_url and not urlparse(direct_url).path.endswith((".m3u8", ".mpd")):
+        return direct_url
     return None
 
 
@@ -320,7 +354,7 @@ async def resolve_url(
     if (cached := cache.get(cache_key)) is not None:
         return cached
 
-    is_yt = any(d in url.lower() for d in ("youtube.com", "youtu.be", "youtube-nocookie.com"))
+    is_yt = is_youtube_url(url)
     if is_yt:
         source = await resolve_aytube(url, audio_only=audio_only, cache_ttl=cache_ttl)
         if source is not None:
@@ -329,29 +363,20 @@ async def resolve_url(
 
     direct_url: str | None = None
     extracted_title: str | None = None
-    resolver_name = "YouTubeMusic"
+    resolver_name = "yt-dlp"
     cookies = _cookie_path()
-    try:
-        from YouTubeMusic import get_stream
+    if is_yt and audio_only:
+        direct_url = await _youtube_music_url(url, cookies)
+        if direct_url:
+            resolver_name = "YouTubeMusic"
 
-        direct_url = await get_stream(url, cookies)
-    except ImportError:
-        resolver_name = "yt-dlp"
+    if not direct_url:
         direct_url, extracted_title = await _ytdlp_cli_extract(
             url, audio_only=audio_only, cookies=cookies
         )
         if not direct_url:
             logger.debug("YouTubeMusic/yt-dlp could not resolve %r", url)
             return None
-    except Exception as exc:
-        raise MediaSourceError(f"{resolver_name} failed to resolve {url!r}: {exc}") from exc
-
-    if not direct_url:
-        logger.error("%s returned no stream URL for %r — cannot fall back to original URL", resolver_name, url)
-        raise MediaSourceError(
-            f"{resolver_name} returned no stream URL for {url!r}. "
-            "The track may be geo-restricted, age-restricted, or unavailable."
-        )
 
     parsed = urlparse(direct_url)
     if parsed.path.endswith((".m3u8", ".mpd")):

@@ -12,17 +12,16 @@ nothing accumulates on disk.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import shutil
 import tempfile
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from ..exceptions import InvalidAudioSource, MediaSourceError
 from ..logger import get_logger
+from ..telegram.discovery import bot_api_client
 from ..types import AudioSource, SourceKind
-
-if TYPE_CHECKING:
-    from pyrogram import Client
 
 logger = get_logger("media.telegram")
 
@@ -45,13 +44,22 @@ def extract_media_with_kind(source: Any) -> tuple[Any | None, str | None]:
     """
     if source is None or isinstance(source, (str, bytes, os.PathLike, AudioSource)):
         return None, None
+    source = getattr(source, "effective_message", None) or source
     for attribute in _MEDIA_ATTRS:
         media = getattr(source, attribute, None)
-        if media is not None and getattr(media, "file_id", None):
+        if _is_downloadable(media):
             return media, attribute
-    if getattr(source, "file_id", None):
+    if _is_downloadable(source):
         return source, None
     return None, None
+
+
+def _is_downloadable(media: Any) -> bool:
+    # Telethon exposes raw Documents instead of Bot API/Pyrogram file IDs.
+    return bool(getattr(media, "file_id", None)) or (
+        getattr(media, "mime_type", None) is not None
+        and getattr(media, "file_reference", None) is not None
+    )
 
 
 def extract_media(source: Any) -> Any | None:
@@ -110,8 +118,11 @@ def _is_playable_mime(media: Any) -> bool:
 class TelegramDownloader:
     """Downloads Telegram media to a temp dir and cleans up after itself."""
 
-    def __init__(self, client: Client, *, directory: str | None = None) -> None:
+    def __init__(
+        self, client: Any, *, bot: Any = None, directory: str | None = None,
+    ) -> None:
         self._client = client
+        self._bot = bot_api_client(bot)
         self._root = directory
         self._owns_root = directory is None
         self._files: dict[str, str] = {}
@@ -142,10 +153,7 @@ class TelegramDownloader:
         title = _title_for(media, kind)
         logger.info("Downloading %s from Telegram…", title)
         try:
-            # in_memory=False is explicit so the overload resolves to a file path result.
-            result = await self._client.download_media(
-                media, file_name=self.directory + os.sep, in_memory=False
-            )
+            result = await self._download(media)
         except Exception as exc:
             raise MediaSourceError(f"Could not download {title!r} from Telegram: {exc}") from exc
         # download_media returns str | list[str] (and None if the download failed).
@@ -167,6 +175,27 @@ class TelegramDownloader:
         track = AudioSource(uri=path, kind=SourceKind.FILE, title=title)
         self._files[track.id] = path
         return track
+
+    async def _download(self, media: Any) -> Any:
+        media_file = getattr(media, "get_file", None)
+        if callable(media_file):
+            bot_get_file = getattr(self._bot, "get_file", None)
+            file = await bot_get_file(media.file_id) if callable(bot_get_file) else await media_file()
+            suffix = os.path.splitext(getattr(media, "file_name", "") or "")[1]
+            fd, target = tempfile.mkstemp(dir=self.directory, suffix=suffix)
+            os.close(fd)
+            try:
+                await file.download_to_drive(custom_path=target)
+                return target
+            except BaseException:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(target)
+                raise
+        if getattr(media, "file_reference", None) is not None:
+            return await self._client.download_media(media, file=self.directory + os.sep)
+        return await self._client.download_media(
+            media.file_id, file_name=self.directory + os.sep, in_memory=False,
+        )
 
     def release(self, source: AudioSource) -> None:
         """Delete the temp file backing ``source``, if we downloaded it."""

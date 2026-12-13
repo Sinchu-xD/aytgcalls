@@ -25,22 +25,30 @@ Quick start::
 
 from __future__ import annotations
 
-import contextlib
+import asyncio
 import os
 import time as _time
-from typing import TYPE_CHECKING, Any
+from collections.abc import Callable
+from dataclasses import replace as dataclass_replace
+from typing import Any
 
+from .adapters import BaseClientAdapter, detect_adapter
 from .call.factory import GroupCallFactory
-from .call.group_call import GroupCall
+from .call.group_call import (
+    ErrorHandler,
+    GroupCall,
+    ParticipantHandler,
+    QueueEmptyHandler,
+    StreamEndHandler,
+    TrackStartHandler,
+)
 from .config import CallConfig, TelegramCredentials
 from .exceptions import NotJoined
 from .logger import get_logger
+from .media.extractors import BaseExtractor, ExtractorCallable, ExtractorRegistry
 from .media.filters import AudioFilter
 from .telegram.client import build_user_client
-from .types import VideoQuality
-
-if TYPE_CHECKING:
-    from pyrogram import Client
+from .types import AudioSource, EngineStats, VideoQuality
 
 __all__ = ["AyClient"]
 
@@ -48,53 +56,160 @@ logger = get_logger("client")
 
 
 class AyClient:
-    """One Kurigram user session, many voice chats — the ``client.*()`` API.
+    """One MTProto user session, many voice chats — the ``client.*()`` API.
 
-    :param client: an optional pre-built :class:`pyrogram.Client` (user session).
-        When ``None``, one is built from :class:`~aytgcalls.TelegramCredentials`.
-    :param credentials: user credentials (``API_ID`` / ``API_HASH`` / ``STRING_SESSION``).
-        Ignored when ``client`` is given.
-    :param config: shared :class:`~aytgcalls.CallConfig` for every call.
+    Supports **Kurigram**, **Pyrogram**, **Hydrogram**, **Telethon**, or
+    :class:`~aytgcalls.TelegramCredentials` (spawns Kurigram automatically).
     """
 
     def __init__(
         self,
-        client: "Client | TelegramCredentials | None" = None,
+        client: Any = None,
         *,
-        bot: "Client | None" = None,
+        bot: Any = None,
         credentials: TelegramCredentials | None = None,
         config: CallConfig | None = None,
+        max_concurrent_calls: int | None = None,
+        max_queue_size: int | None = None,
+        auto_pause_when_empty: bool | None = None,
     ) -> None:
         if isinstance(client, TelegramCredentials):
             credentials = client
             client = None
-        self._client: "Client | None" = client
+        base_cfg = config or CallConfig()
+        overrides: dict[str, Any] = {}
+        if max_concurrent_calls is not None:
+            overrides["max_concurrent_calls"] = max_concurrent_calls
+        if max_queue_size is not None:
+            overrides["max_queue_size"] = max_queue_size
+        if auto_pause_when_empty is not None:
+            overrides["auto_pause_when_empty"] = auto_pause_when_empty
+        if overrides:
+            base_cfg = dataclass_replace(base_cfg, **overrides)
+
+        self._client: Any = client
         self._bot = bot
         self._credentials = credentials or TelegramCredentials.from_env()
-        self._config = config or CallConfig()
+        self._config = base_cfg
+        self._adapter: BaseClientAdapter | None = detect_adapter(client) if client is not None else None
+        self._extractor_registry = ExtractorRegistry(
+            fallback_chains=self._config.extractor_fallbacks
+        )
         self._factory: GroupCallFactory | None = None
+        self._lifecycle_lock = asyncio.Lock()
+
+        self._track_start_handlers: list[TrackStartHandler] = []
+        self._track_end_handlers: list[StreamEndHandler] = []
+        self._queue_empty_handlers: list[QueueEmptyHandler] = []
+        self._participant_handlers: list[ParticipantHandler] = []
+        self._error_handlers: list[ErrorHandler] = []
+
+    @property
+    def adapter(self) -> BaseClientAdapter | None:
+        """Detected MTProto client adapter (``None`` until ``start()`` if built from creds)."""
+        return self._adapter
+
+    def extractor(
+        self, prefix: str, *, name: str | None = None
+    ) -> Callable[[ExtractorCallable], ExtractorCallable]:
+        """Decorator: register a custom media extractor for ``prefix`` (e.g. ``'spotify:'``)."""
+        return self._extractor_registry.decorator(prefix, name=name)
+
+    def register_extractor(
+        self,
+        prefix_or_extractor: str | BaseExtractor,
+        fn: ExtractorCallable | None = None,
+        *,
+        name: str | None = None,
+    ) -> None:
+        """Register a pluggable :class:`BaseExtractor` instance or callback."""
+        self._extractor_registry.register(prefix_or_extractor, fn, name=name)
+
+    def on_track_start(self, handler: TrackStartHandler) -> TrackStartHandler:
+        """Decorator: called with ``(call, track)`` when a track begins playing."""
+        self._track_start_handlers.append(handler)
+        if self._factory is not None:
+            self._factory.on_track_start(handler)
+        return handler
+
+    def on_track_end(self, handler: StreamEndHandler) -> StreamEndHandler:
+        """Decorator: called with ``(call, track, reason)`` when a track finishes."""
+        self._track_end_handlers.append(handler)
+        if self._factory is not None:
+            self._factory.on_track_end(handler)
+        return handler
+
+    def on_queue_empty(self, handler: QueueEmptyHandler) -> QueueEmptyHandler:
+        """Decorator: called with ``(call,)`` when a chat's queue runs empty."""
+        self._queue_empty_handlers.append(handler)
+        if self._factory is not None:
+            self._factory.on_queue_empty(handler)
+        return handler
+
+    def on_participant_update(self, handler: ParticipantHandler) -> ParticipantHandler:
+        """Decorator: called with ``(call, participants)`` when VC members change."""
+        self._participant_handlers.append(handler)
+        if self._factory is not None:
+            self._factory.on_participant_update(handler)
+        return handler
+
+    def on_error(self, handler: ErrorHandler) -> ErrorHandler:
+        """Decorator: called with ``(call, exc)`` on watchdog/stream failures."""
+        self._error_handlers.append(handler)
+        if self._factory is not None:
+            self._factory.on_error(handler)
+        return handler
 
     async def start(self) -> None:
-        """Start the Kurigram user session (no-op if a client was already passed)."""
+        """Start the MTProto user session (no-op if an already connected client was passed)."""
+        async with self._lifecycle_lock:
+            if self._factory is None:
+                await self._start()
+
+    async def _start(self) -> None:
         if self._client is None:
             self._client = build_user_client(self._credentials)
-        if not getattr(self._client, "is_connected", False):
-            await self._client.start()
-        self._factory = GroupCallFactory(self._client, bot=self._bot, config=self._config)
-        logger.info("AyClient started (session=%s)", getattr(getattr(self._client, "me", None), "id", "?"))
+        if self._adapter is None:
+            self._adapter = detect_adapter(self._client)
+        await self._adapter.ensure_started()
+        factory = GroupCallFactory(
+            self._adapter,
+            bot=self._bot,
+            config=self._config,
+            extractor_registry=self._extractor_registry,
+        )
+        for h_start in self._track_start_handlers:
+            factory.on_track_start(h_start)
+        for h_end in self._track_end_handlers:
+            factory.on_track_end(h_end)
+        for h_empty in self._queue_empty_handlers:
+            factory.on_queue_empty(h_empty)
+        for h_part in self._participant_handlers:
+            factory.on_participant_update(h_part)
+        for h_err in self._error_handlers:
+            factory.on_error(h_err)
+        self._factory = factory
+        logger.info(
+            "AyClient started (adapter=%s, session=%s)",
+            self._adapter.client_name,
+            getattr(getattr(self._adapter.raw_client, "me", None), "id", "?"),
+        )
 
     async def stop(self, chat_id: int | str | None = None) -> bool | None:
         """Shutdown.
 
-        - ``await client.stop()`` — leave every call and stop the Kurigram session.
+        - ``await client.stop()`` — leave every call and stop the MTProto session.
         - ``await client.stop(chat_id)`` — stop playback and leave that chat.
         """
         if chat_id is None:
-            if self._factory is not None:
-                await self._factory.leave_all()
-            if self._client is not None and getattr(self._client, "is_connected", False):
-                with contextlib.suppress(Exception):
-                    await self._client.stop()
+            async with self._lifecycle_lock:
+                factory, self._factory = self._factory, None
+                try:
+                    if factory is not None:
+                        await factory.leave_all()
+                finally:
+                    if self._adapter is not None:
+                        await self._adapter.stop_client()
             return None
         return await self.end_call(chat_id)
 
@@ -235,6 +350,16 @@ class AyClient:
     async def shuffle(self, chat_id: int | str) -> None:
         """Shuffle the pending queue in ``chat_id``."""
         await self._require_factory().shuffle(chat_id)
+
+    def get_queue(self, chat_id: int | str) -> list[AudioSource]:
+        """Return the pending queue of upcoming tracks for ``chat_id``."""
+        return self._require_factory().get_queue(chat_id)
+
+    async def stats(self) -> EngineStats:
+        """Return client-wide telemetry: active calls, queue lengths, and FFmpeg health."""
+        if self._factory is None:
+            return EngineStats(max_concurrent_calls=self._config.max_concurrent_calls)
+        return await self._factory.stats()
 
     async def clear_queue(self, chat_id: int | str) -> int:
         """Drop all pending tracks. Returns how many were removed."""

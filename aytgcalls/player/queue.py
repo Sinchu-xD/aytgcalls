@@ -12,6 +12,7 @@ import random
 from collections.abc import Iterable, Iterator
 from typing import Any
 
+from ..exceptions import QueueFullError
 from ..logger import get_logger
 from ..types import AudioSource, LoopMode
 
@@ -29,17 +30,23 @@ class TrackQueue:
         loop: LoopMode = LoopMode.OFF,
         history_size: int = 50,
         loop_times: int = 0,
+        max_size: int = 0,
     ) -> None:
         self._items: list[AudioSource] = []
         self._current: AudioSource | None = None
         self._history: list[AudioSource] = []
         self._history_size = history_size
+        self._max_size = max(0, int(max_size))
         self._lock = asyncio.Lock()
         self.loop: LoopMode = loop
         #: Remaining repeats when :attr:`loop` is :attr:`LoopMode.TIMES`.
         self.loop_times = loop_times
         #: Reshuffle the pending list every time the queue wraps around.
         self.auto_shuffle = False
+
+    def get_queue(self) -> list[AudioSource]:
+        """Return a snapshot list of upcoming queued tracks."""
+        return list(self._items)
 
     @property
     def current(self) -> AudioSource | None:
@@ -74,6 +81,10 @@ class TrackQueue:
         """Append (or insert) a track. Accepts a path, URL or :class:`AudioSource`."""
         track = AudioSource.from_any(source)
         async with self._lock:
+            if self._max_size > 0 and len(self._items) >= self._max_size:
+                raise QueueFullError(
+                    f"Queue is full ({self._max_size} track maximum). Remove or skip tracks first."
+                )
             if position is None:
                 self._items.append(track)
             else:

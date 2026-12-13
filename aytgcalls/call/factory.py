@@ -13,22 +13,38 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from typing import TYPE_CHECKING, Any
+import time
+from collections.abc import AsyncIterator, Callable
+from typing import Any
 
+from ..adapters import BaseClientAdapter, detect_adapter
 from ..config import CallConfig
-from ..exceptions import NotJoined
+from ..exceptions import AlreadyJoined, CallLimitError, NotJoined
 from ..logger import get_logger
 from ..media.cache import get_resolution_cache
+from ..media.extractors import BaseExtractor, ExtractorCallable, ExtractorRegistry
 from ..media.filters import AudioFilter
 from ..media.yt_fast import close_fast_yt_resources
 from ..telegram.discovery import clear_verified_chats
-from ..telegram.discovery import resolve_linked_chat as _resolve_linked_chat
 from ..transport.webrtc import get_cached_certificate
-from ..types import AudioSource, CallStats, LoopMode, PlaybackState, TrackInfo, VideoQuality
-from .group_call import GroupCall
-
-if TYPE_CHECKING:
-    from pyrogram import Client
+from ..types import (
+    AudioSource,
+    CallStats,
+    DisconnectReason,
+    EngineStats,
+    LoopMode,
+    PlaybackState,
+    TrackInfo,
+    VideoQuality,
+)
+from .group_call import (
+    ErrorHandler,
+    GroupCall,
+    ParticipantHandler,
+    QueueEmptyHandler,
+    StreamEndHandler,
+    TrackStartHandler,
+)
 
 logger = get_logger("call.factory")
 
@@ -40,18 +56,81 @@ class GroupCallFactory:
 
     def __init__(
         self,
-        client: Client,
+        client: Any,
         *,
-        bot: Client | None = None,
+        bot: Any = None,
         config: CallConfig | None = None,
+        extractor_registry: ExtractorRegistry | None = None,
     ) -> None:
-        self.client = client
+        self._adapter: BaseClientAdapter = detect_adapter(client)
+        self.client = self._adapter.raw_client
         self.bot = bot
         self.config = config or CallConfig()
+        self.extractor_registry = extractor_registry or ExtractorRegistry(
+            fallback_chains=self.config.extractor_fallbacks
+        )
         self._calls: dict[int | str, GroupCall] = {}
-        self._lock = asyncio.Lock()
+        self._pending: dict[GroupCall, int] = {}
+        self._started_at = time.monotonic()
+
+        self._track_start_handlers: list[TrackStartHandler] = []
+        self._track_end_handlers: list[StreamEndHandler] = []
+        self._queue_empty_handlers: list[QueueEmptyHandler] = []
+        self._participant_handlers: list[ParticipantHandler] = []
+        self._error_handlers: list[ErrorHandler] = []
+
         if self.config.reuse_dtls_certificate:
             get_cached_certificate()
+
+    @property
+    def adapter(self) -> BaseClientAdapter:
+        """The MTProto client adapter driving this factory."""
+        return self._adapter
+
+    def extractor(
+        self, prefix: str, *, name: str | None = None
+    ) -> Callable[[ExtractorCallable], ExtractorCallable]:
+        """Decorator: register a custom media extractor for ``prefix``."""
+        return self.extractor_registry.decorator(prefix, name=name)
+
+    def register_extractor(
+        self,
+        prefix_or_extractor: str | BaseExtractor,
+        fn: ExtractorCallable | None = None,
+        *,
+        name: str | None = None,
+    ) -> None:
+        self.extractor_registry.register(prefix_or_extractor, fn, name=name)
+
+    def on_track_start(self, handler: TrackStartHandler) -> TrackStartHandler:
+        self._track_start_handlers.append(handler)
+        for call in self._calls.values():
+            call.on_track_start(handler)
+        return handler
+
+    def on_track_end(self, handler: StreamEndHandler) -> StreamEndHandler:
+        self._track_end_handlers.append(handler)
+        for call in self._calls.values():
+            call.on_stream_end(handler)
+        return handler
+
+    def on_queue_empty(self, handler: QueueEmptyHandler) -> QueueEmptyHandler:
+        self._queue_empty_handlers.append(handler)
+        for call in self._calls.values():
+            call.on_queue_empty(handler)
+        return handler
+
+    def on_participant_update(self, handler: ParticipantHandler) -> ParticipantHandler:
+        self._participant_handlers.append(handler)
+        for call in self._calls.values():
+            call.on_participant_update(handler)
+        return handler
+
+    def on_error(self, handler: ErrorHandler) -> ErrorHandler:
+        self._error_handlers.append(handler)
+        for call in self._calls.values():
+            call.on_error(handler)
+        return handler
 
     @property
     def calls(self) -> dict[int | str, GroupCall]:
@@ -80,11 +159,35 @@ class GroupCallFactory:
         return call
 
     def create(self, chat_id: int | str, *, config: CallConfig | None = None) -> GroupCall:
-        """Create (but do not join) a call object for ``chat_id``."""
-        call = GroupCall(self.client, chat_id, bot=self.bot, config=config or self.config)
+        """Return or create the call object for ``chat_id`` without joining it."""
+        if (existing := self._calls.get(chat_id)) is not None:
+            return existing
+        if self.config.max_concurrent_calls > 0 and len(self._calls) >= self.config.max_concurrent_calls:
+            raise CallLimitError(
+                f"Concurrent call limit reached ({self.config.max_concurrent_calls} active calls)."
+            )
+        call = GroupCall(
+            self._adapter,
+            chat_id,
+            bot=self.bot,
+            config=config or self.config,
+            extractor_registry=self.extractor_registry,
+        )
+        for h_start in self._track_start_handlers:
+            call.on_track_start(h_start)
+        for h_end in self._track_end_handlers:
+            call.on_stream_end(h_end)
+        for h_empty in self._queue_empty_handlers:
+            call.on_queue_empty(h_empty)
+        for h_part in self._participant_handlers:
+            call.on_participant_update(h_part)
+        for h_err in self._error_handlers:
+            call.on_error(h_err)
 
         @call.on_disconnect
-        async def _drop(closed: GroupCall, reason: Any) -> None:
+        async def _drop(closed: GroupCall, reason: DisconnectReason) -> None:
+            if closed.is_reconnecting:
+                return
             if self._calls.get(chat_id) is closed:
                 self._calls.pop(chat_id, None)
                 logger.debug(
@@ -96,21 +199,44 @@ class GroupCallFactory:
         self._calls[chat_id] = call
         return call
 
+    @contextlib.asynccontextmanager
+    async def _using_call(self, chat_id: int | str) -> AsyncIterator[GroupCall]:
+        call = self._calls.get(chat_id) or self.create(chat_id)
+        self._pending[call] = self._pending.get(call, 0) + 1
+        failed = False
+        try:
+            yield call
+        except BaseException:
+            failed = True
+            raise
+        finally:
+            remaining = self._pending[call] - 1
+            if remaining:
+                self._pending[call] = remaining
+            else:
+                del self._pending[call]
+                if (
+                    failed and not call.is_connected and not call.is_reconnecting
+                    and self._calls.get(chat_id) is call
+                ):
+                    self._calls.pop(chat_id)
+                    with contextlib.suppress(Exception):
+                        await call.leave()
+
     async def get_or_create(self, chat_id: int | str, **join_kwargs: Any) -> GroupCall:
         """Return the joined call for ``chat_id``, joining it if necessary."""
-        async with self._lock:
-            call = self._calls.get(chat_id)
-            if call is not None and call.is_connected:
-                return call
-            if call is None:
-                call = self.create(chat_id)
-        if not call.is_connected:
-            await call.join(chat_id, **join_kwargs)
-        return call
+        async with self._using_call(chat_id) as call:
+            if not call.is_connected:
+                try:
+                    await call.join(chat_id, **join_kwargs)
+                except AlreadyJoined:
+                    if not call.is_connected or call.chat_id != chat_id:
+                        raise
+            return call
 
     async def resolve_linked_chat(self, chat_id: int | str) -> int:
         """Resolve the linked channel (or discussion group) ID for ``chat_id``."""
-        return await _resolve_linked_chat(self.client, chat_id, bot=self.bot)
+        return await self._adapter.resolve_linked_chat(chat_id, bot=self.bot)
 
     async def play(
         self,
@@ -136,17 +262,16 @@ class GroupCallFactory:
             chat_id = await self.resolve_linked_chat(chat_id)
             if auto_start is None:
                 auto_start = True
-        async with self._lock:
-            call = self._calls.get(chat_id) or self.create(chat_id)
-        return await call.play(
-            source,
-            chat_id=chat_id,
-            force=force,
-            video=video,
-            video_quality=video_quality,
-            join_as=join_as,
-            auto_start=auto_start,
-        )
+        async with self._using_call(chat_id) as call:
+            return await call.play(
+                source,
+                chat_id=chat_id,
+                force=force,
+                video=video,
+                video_quality=video_quality,
+                join_as=join_as,
+                auto_start=auto_start,
+            )
 
     async def pause(self, chat_id: int | str) -> None:
         await self._require(chat_id).pause()
@@ -341,11 +466,10 @@ class GroupCallFactory:
             chat_id = await self.resolve_linked_chat(chat_id)
             if auto_start is None:
                 auto_start = True
-        async with self._lock:
-            call = self._calls.get(chat_id) or self.create(chat_id)
-        await call.play_video(
-            source, chat_id=chat_id, quality=quality, join_as=join_as, auto_start=auto_start
-        )
+        async with self._using_call(chat_id) as call:
+            await call.play_video(
+                source, chat_id=chat_id, quality=quality, join_as=join_as, auto_start=auto_start
+            )
 
     async def pause_video(self, chat_id: int | str) -> None:
         """Pause outgoing video frames in ``chat_id``."""
@@ -392,6 +516,28 @@ class GroupCallFactory:
     async def shuffle(self, chat_id: int | str) -> None:
         """Shuffle the pending queue in ``chat_id``."""
         await self._require(chat_id).shuffle()
+
+    def get_queue(self, chat_id: int | str) -> list[AudioSource]:
+        """Return upcoming queued tracks for ``chat_id``."""
+        call = self._calls.get(chat_id)
+        return call.get_queue() if call is not None else []
+
+    async def stats(self) -> EngineStats:
+        """Return global factory telemetry across all active calls, queues, and decoders."""
+        queues: dict[str, int] = {}
+        procs: list[dict[str, Any]] = []
+        for cid, call in list(self._calls.items()):
+            queues[str(cid)] = len(call.queue)
+            health = call.player.process_health()
+            health["chat_id"] = str(cid)
+            procs.append(health)
+        return EngineStats(
+            active_calls=len(self._calls),
+            max_concurrent_calls=self.config.max_concurrent_calls,
+            queues=queues,
+            ffmpeg_processes=procs,
+            uptime_seconds=round(time.monotonic() - self._started_at, 2),
+        )
 
     async def clear_queue(self, chat_id: int | str) -> int:
         """Drop all pending tracks for ``chat_id``. Returns how many were removed."""
