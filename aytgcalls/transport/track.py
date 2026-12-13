@@ -15,6 +15,7 @@ import asyncio
 import time
 from collections.abc import Awaitable, Callable
 from fractions import Fraction
+from typing import Any, cast
 
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
 from av import AudioFrame
@@ -146,7 +147,7 @@ class PcmStreamTrack(MediaStreamTrack):
 
     def _build_frame(self, payload: bytes | bytearray | memoryview) -> AudioFrame:
         frame = AudioFrame(format="s16", layout="stereo", samples=self._samples)
-        frame.planes[0].update(payload)  # type: ignore[arg-type]
+        cast(Any, frame.planes[0]).update(payload)
         frame.sample_rate = SAMPLE_RATE
         frame.time_base = _TIME_BASE
         frame.pts = self._pts

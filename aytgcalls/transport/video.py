@@ -12,6 +12,7 @@ import collections
 import time
 from collections.abc import Awaitable, Callable
 from fractions import Fraction
+from typing import Any, cast
 
 import av
 from aiortc.mediastreams import MediaStreamError, MediaStreamTrack
@@ -137,12 +138,15 @@ class H264StreamTrack(MediaStreamTrack):
             return []
 
         decoded: list[VideoFrame] = []
+        codec_ctx = cast(Any, self._codec_ctx)
         for packet in packets:
             try:
-                frames = self._codec_ctx.decode(packet)  # type: ignore[attr-defined]
+                frames = codec_ctx.decode(packet)
             except Exception:
                 continue
             for frame in frames:
+                if not isinstance(frame, VideoFrame):
+                    continue
                 frame.pts = self._pts
                 frame.time_base = _TIME_BASE
                 self._pts += self._pts_step
